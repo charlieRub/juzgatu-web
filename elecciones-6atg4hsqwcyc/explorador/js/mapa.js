@@ -43,7 +43,7 @@ export function crearMapa(lienzo, canvas, eventos) {
   let T = null;                                  // tokens de color del tema
   let rejilla = null;
   let limites = { min: 1e-5, max: 1 };
-  let callejero = true, callejeroVisible = false, callejeroCaido = false;
+  let callejero = true, nombresCalle = true, callejeroVisible = false, callejeroCaido = false;
   const caidaCapa = {};
   function tesela(capa, z, x, y) {
     const k = `${capa}/${z}/${x}/${y}`; let im = teselas.get(k);
@@ -89,8 +89,9 @@ export function crearMapa(lienzo, canvas, eventos) {
   function procesada(im, capa) {
     const k = (T.oscuro ? 1 : 0) + (capa === "agua" ? 2 : capa === "nombre" ? 4 : 0); im.proc ||= [];
     if (!im.proc[k]) {
-      const cv = document.createElement("canvas"), w = (cv.width = im.naturalWidth || 256), h = (cv.height = im.naturalHeight || 256);
-      const x = cv.getContext("2d", { willReadFrequently: true }); x.drawImage(im, 0, 0);
+      const f = capa === "nombre" ? 2 : 1;   // los nombres, al doble: letras más limpias al ampliarlas
+      const cv = document.createElement("canvas"), w = (cv.width = (im.naturalWidth || 256) * f), h = (cv.height = (im.naturalHeight || 256) * f);
+      const x = cv.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(im, 0, 0, w, h);
       try {
         const d = x.getImageData(0, 0, w, h), p = d.data;
         if (capa === "agua") {
@@ -110,16 +111,32 @@ export function crearMapa(lienzo, canvas, eventos) {
             p[q] = ar; p[q + 1] = ag; p[q + 2] = ab; p[q + 3] = agua ? 255 : 0;
           }
         } else if (capa === "nombre") {
-          // solo las letras (oscuras y grises, sin color) con un halo del papel: lo demás de la capa, fuera
-          const n = w * h, letra = new Float32Array(n);
-          for (let i = 0; i < n; i++) { const q = 4 * i, g = 0.299 * p[q] + 0.587 * p[q + 1] + 0.114 * p[q + 2], sat = Math.max(p[q], p[q + 1], p[q + 2]) - Math.min(p[q], p[q + 1], p[q + 2]);
-            letra[i] = p[q + 3] > 100 && sat < 40 && g < 120 ? Math.min(1, (130 - g) / 70) : 0; }
-          const [tr, tg, tb] = T.tinta, [pr, pg, pb] = T.papel;
-          for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
-            const i = yy * w + xx, q = 4 * i;
-            let halo = 0; if (!letra[i]) for (let dy = -1; dy <= 1 && !halo; dy++) for (let dx = -1; dx <= 1; dx++) { const a = xx + dx, b = yy + dy; if (a >= 0 && b >= 0 && a < w && b < h && letra[b * w + a]) { halo = 1; break; } }
-            if (letra[i]) { p[q] = tr; p[q + 1] = tg; p[q + 2] = tb; p[q + 3] = Math.round(235 * letra[i]); }
-            else if (halo) { p[q] = pr; p[q + 1] = pg; p[q + 2] = pb; p[q + 3] = 170; }
+          // solo las letras (oscuras y grises, sin color), con un halo grueso del papel: lo demás de la capa, fuera.
+          // La tesela se trabaja al doble de tamaño (suavizada al ampliar) y el umbral afila el borde de cada letra:
+          // así, ampliada en pantalla, se lee nítida en vez de borrosa.
+          // Las calles vienen en negro; los monumentos y lugares, en gris medio (salían a trozos): solo cuenta lo negro
+          // y el borde suavizado que lo rodea.
+          // el núcleo de cada letra se busca en la tesela original (al ampliarla, los trazos finos se aclaran)
+          const w1 = im.naturalWidth || 256, h1 = im.naturalHeight || 256, c1 = document.createElement("canvas"); c1.width = w1; c1.height = h1;
+          const x1 = c1.getContext("2d", { willReadFrequently: true }); x1.drawImage(im, 0, 0); const p1 = x1.getImageData(0, 0, w1, h1).data;
+          const nucleo = new Uint8Array(w1 * h1);
+          for (let i = 0; i < w1 * h1; i++) { const q = 4 * i, sat = Math.max(p1[q], p1[q + 1], p1[q + 2]) - Math.min(p1[q], p1[q + 1], p1[q + 2]);
+            if (p1[q + 3] > 100 && sat < 40 && 0.299 * p1[q] + 0.587 * p1[q + 1] + 0.114 * p1[q + 2] < 82) nucleo[i] = 1; }
+          const n = w * h, letra = new Float32Array(n), gris = new Float32Array(n), junto = new Uint8Array(n);
+          for (let i = 0; i < n; i++) { const q = 4 * i, sat = Math.max(p[q], p[q + 1], p[q + 2]) - Math.min(p[q], p[q + 1], p[q + 2]);
+            gris[i] = p[q + 3] > 100 && sat < 40 ? 0.299 * p[q] + 0.587 * p[q + 1] + 0.114 * p[q + 2] : 255; }
+          for (let yy = 0; yy < h1; yy++) for (let xx = 0; xx < w1; xx++) if (nucleo[yy * w1 + xx])
+            for (let dy = -2; dy <= 3; dy++) for (let dx = -2; dx <= 3; dx++) { const a = 2 * xx + dx, b = 2 * yy + dy; if (a >= 0 && b >= 0 && a < w && b < h) junto[b * w + a] = 1; }
+          for (let i = 0; i < n; i++) letra[i] = junto[i] ? Math.min(1, Math.max(0, (165 - gris[i]) / 70)) : 0;
+          const [tr, tg, tb] = T.tinta, [pr, pg, pb] = T.papel, R = 2;
+          // distancia a la letra más cercana (cuadrado de 5×5): halo de 2 px a la escala doble
+          const cerca = new Uint8Array(n);
+          for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) if (letra[yy * w + xx] > 0.35)
+            for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const a = xx + dx, b = yy + dy; if (a >= 0 && b >= 0 && a < w && b < h) cerca[b * w + a] = 1; }
+          for (let i = 0; i < n; i++) {
+            const q = 4 * i, l = letra[i], a = l > 0.5 ? 1 : l > 0.2 ? (l - 0.2) / 0.3 : 0;
+            if (a > 0) { p[q] = Math.round(tr * a + pr * (1 - a)); p[q + 1] = Math.round(tg * a + pg * (1 - a)); p[q + 2] = Math.round(tb * a + pb * (1 - a)); p[q + 3] = 255; }
+            else if (cerca[i]) { p[q] = pr; p[q + 1] = pg; p[q + 2] = pb; p[q + 3] = 225; }
             else p[q + 3] = 0;
           }
         } else {
@@ -139,8 +156,7 @@ export function crearMapa(lienzo, canvas, eventos) {
   /** Dibuja el callejero sobre los colores ya pintados (en píxeles de pantalla). Devuelve si se ha dibujado. */
   function pintarCallejero(c) {
     const hay = pintarTeselas(c, "calle");
-    if (hay) pintarTeselas(c, "nombre");
-    return hay;
+    return pintarTeselas(c, "nombre") || hay;
   }
   /** Agua encima de los colores: las secciones del INE llegan hasta la línea límite municipal, que en la costa entra en el mar,
    *  los puertos y las rías. El mapa se recorta así por la costa de verdad (como hacen los mapas de referencia). */
@@ -153,12 +169,12 @@ export function crearMapa(lienzo, canvas, eventos) {
     return pintarTeselas(a, "agua");
   }
   function pintarTeselas(c, capa) {
-    if ((capa !== "agua" && !callejero) || proyeccion.modo !== "lonlat" || morph > 0.02) return false;
+    if ((capa === "calle" && !callejero) || (capa === "nombre" && !nombresCalle) || proyeccion.modo !== "lonlat" || morph > 0.02) return false;
     const centro = mundoALonLat(V.x + W / 2 / V.s, V.y - H / 2 / V.s); if (!centro) return false;
     const mpp = 1 / V.s, z0 = Math.log2(156543.034 * Math.cos(centro[1] * Math.PI / 180) / mpp);
-    if (z0 < (capa === "agua" ? 9 : capa === "nombre" ? 15.3 : 13.2)) return false;
-    // nombres: al nivel que tocaría sin pasar del 17 (las letras se ven a su tamaño, ni diminutas ni enormes)
-    const z = capa === "agua" ? clamp(Math.ceil(z0 + (dpr > 1 ? 0.6 : 0)), 9, 17) : capa === "nombre" ? clamp(Math.round(z0), 16, 17) : clamp(Math.ceil(z0 + (dpr > 1 ? 0.8 : 0)), 15, 17);
+    if (z0 < (capa === "agua" ? 9 : capa === "nombre" ? 15.85 : 13.2)) return false;
+    // nombres: el nivel por debajo del zoom (16 o 17), para que las letras se vean a su tamaño o mayores, nunca encogidas
+    const z = capa === "agua" ? clamp(Math.ceil(z0 + (dpr > 1 ? 0.6 : 0)), 9, 17) : capa === "nombre" ? clamp(Math.floor(z0 + 0.15), 16, 17) : clamp(Math.ceil(z0 + (dpr > 1 ? 0.8 : 0)), 15, 17);
     const esq = [[0, 0], [W, 0], [0, H], [W, H]].map(([sx, sy]) => mundoALonLat(V.x + sx / V.s, V.y - sy / V.s));
     const x0 = tX(Math.min(...esq.map((p) => p[0])), z), x1 = tX(Math.max(...esq.map((p) => p[0])), z);
     const y0 = tY(Math.max(...esq.map((p) => p[1])), z), y1 = tY(Math.min(...esq.map((p) => p[1])), z);
@@ -179,7 +195,8 @@ export function crearMapa(lienzo, canvas, eventos) {
       if (!im) continue;
       const a = P(lonT(x, z), latT(y, z)), b = P(lonT(x + 1, z), latT(y, z)), d = P(lonT(x, z), latT(y + 1, z));
       // medio píxel de solape para que no se vean las juntas
-      c.setTransform(dpr * (b[0] - a[0]) / 255.5, dpr * (b[1] - a[1]) / 255.5, dpr * (d[0] - a[0]) / 255.5, dpr * (d[1] - a[1]) / 255.5, dpr * a[0], dpr * a[1]);
+      const t = im.width / 256 * 255.5;
+      c.setTransform(dpr * (b[0] - a[0]) / t, dpr * (b[1] - a[1]) / t, dpr * (d[0] - a[0]) / t, dpr * (d[1] - a[1]) / t, dpr * a[0], dpr * a[1]);
       c.drawImage(im, 0, 0);
     }
     c.restore();
@@ -490,7 +507,7 @@ export function crearMapa(lienzo, canvas, eventos) {
         if (r.fijo) { sx = 16 + w / 2; sy = 22; }   // el nombre de la ciudad, siempre a la vista, arriba a la izquierda
         if (r.bbw && r.bbw * V.s < w * 1.1) continue;   // un distrito se rotula solo si en pantalla es más ancho que su nombre
         // dentro del mapa, no debajo de los botones (abajo a la derecha) y sin pisar otro nombre
-        const cabe = (x, y) => (r.fijo || (y >= 20 && y <= H - 20)) && x - w / 2 >= 9 && x + w / 2 <= W - 9 && (r.fijo || !(x + w / 2 > W - 190 && y > H - 250))
+        const cabe = (x, y) => (r.fijo || (y >= 20 && y <= H - 20)) && x - w / 2 >= 9 && x + w / 2 <= W - 9 && (r.fijo || !(x + w / 2 > W - 190 && y > H - 300))
           && !puestos.some((p) => Math.abs(p[0] - x) < (p[2] + w) / 2 + 10 && Math.abs(p[1] - y) < (p[3] + h) / 2 + 3);
         if (!cabe(sx, sy)) {
           // segunda posición (la provincia, en su capital) si en la primera no cabe
@@ -651,6 +668,9 @@ export function crearMapa(lienzo, canvas, eventos) {
     get quieto() { return !vuelo && !zObj && !inercia && !gesto && !moviendo; },
     repintar() { invalidar(); },
     callejero(on) { if (on === undefined) return callejero; callejero = !!on; invalidar(); },
+    nombresCalle(on) { if (on === undefined) return nombresCalle; nombresCalle = !!on; invalidar(); },
+    /** Si el zoom ya deja ver los nombres de las calles (y la zona tiene callejero del IGN). */
+    get cercaParaCalles() { const c = mundoALonLat(V.x + W / 2 / V.s, V.y - H / 2 / V.s); return !!c && proyeccion.modo === "lonlat" && Math.log2(156543.034 * Math.cos(c[1] * Math.PI / 180) * V.s) >= 15.85; },
     get callejeroVisible() { return callejeroVisible; },
     get coste() { return coste; },
   };

@@ -1054,6 +1054,12 @@ $("#nombres").onclick = () => {
   escribirURL(); refrescarEscena({ forzar: true }); pintarTodo();
 };
 $("#calles").onclick = () => { const on = !M.callejero(); M.callejero(on); $("#calles").setAttribute("aria-pressed", String(on)); try { localStorage.setItem("juzgatu-calles", on ? "1" : "0"); } catch (e) {} };
+$("#nomcalles").onclick = () => {
+  const on = !M.nombresCalle(); M.nombresCalle(on); $("#nomcalles").setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem("juzgatu-nomcalles", on ? "1" : "0"); } catch (e) {}
+  if (on && !M.cercaParaCalles) avisar("Los nombres de las calles salen al acercarte, con la escala en 100 m o menos.", 3500);
+};
+try { if (localStorage.getItem("juzgatu-nomcalles") === "0") { M.nombresCalle(false); $("#nomcalles").setAttribute("aria-pressed", "false"); } } catch (e) {}
 try { if (localStorage.getItem("juzgatu-calles") === "0") { M.callejero(false); $("#calles").setAttribute("aria-pressed", "false"); } } catch (e) {}
 // en el teléfono, acercar hacia el centro de lo que se ve (la ficha tapa la parte de abajo)
 const centroVisible = () => { const h = huecos(), L = $("#lienzo").getBoundingClientRect(); return (h.arriba + L.height - h.abajo) / 2; };
