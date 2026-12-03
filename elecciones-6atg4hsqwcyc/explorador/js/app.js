@@ -101,10 +101,11 @@ function pintables() {
       const abrir = P?.cargada && intersecta(fm.bb, vis) && (dentroDe(foco, fm.id) || (zm?.medSec && Math.sqrt(zm.medSec) * s > PX_SECCION));
       if (!abrir) { out.push(fm); continue; }
       const m = fm.id.slice(3), secs = secPorMun[m] || [], dis = disPorMun[m] || [];
-      if (secs.length && secs.every((f) => tieneDato(zona(f.id)))) out.push(...secs);
-      else if (secs.length && secs.some((f) => tieneDato(zona(f.id))) && E.capa === "barrio") out.push(...secs);
+      // secciones si casi todas tienen dato (las que no, «sin dato»): unas pocas secciones nuevas o renumeradas no deben
+      // dejar una ciudad entera por distritos (el 29-N le faltan 7 de 2.450 a Madrid)
+      const conDato = secs.filter((f) => tieneDato(zona(f.id))).length;
+      if (secs.length && (conDato >= secs.length * 0.9 || (conDato && E.capa === "barrio"))) out.push(...secs);
       else if (dis.length > 1 && dis.every((f) => tieneDato(zona(f.id)))) out.push(...dis);
-      else if (secs.length && secs.filter((f) => tieneDato(zona(f.id))).length > secs.length * 0.9) out.push(...secs);
       else out.push(fm);
     }
   }
@@ -436,14 +437,13 @@ function marcas() {
 
 // ── navegación ─────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Un clic baja un escalón desde la zona abierta: España → comunidad → provincia → municipio → distrito → sección. */
+/** Un clic abre lo que se ve bajo el cursor a ese zoom: provincia de lejos, municipio al acercarse, distrito o sección
+ *  dentro de la ciudad. Lo de arriba queda a un clic en las migas y en el botón de subir de la ficha. */
 function destinoClic(id) {
-  const c = cadena(id).map((z) => z.id), f = cadena(E.z).map((z) => z.id);
-  let i = 0; while (i < c.length && i < f.length && c[i] === f[i]) i++;
-  // i = primer nivel distinto: el siguiente escalón desde el ancestro común
-  let dest = c[i] ?? c[c.length - 1];
+  let dest = id;
   const z = zona(dest);
-  if (z?.nivel === "ca" && z.hijos.length === 1) dest = c[i + 1] ?? dest;                  // comunidades de una provincia
-  if (zona(dest)?.nivel === "di" && zona(zona(dest).padre)?.hijos.length === 1) dest = c[i + 1] ?? dest; // municipios de un solo distrito
+  if (z?.nivel === "ca" && z.hijos.length === 1) dest = z.hijos[0];                                   // comunidades de una provincia
+  if (zona(dest)?.nivel === "di" && zona(zona(dest).padre)?.hijos.length === 1) dest = zona(dest).padre; // municipios de un solo distrito
   return dest;
 }
 export async function abrir(id, { volar = true, pest = null } = {}) {
@@ -959,7 +959,8 @@ async function iniciar() {
   validar(); eleccionDisponible(false);
   M = crearMapa(lienzo, $("#mapa"), {
     senalar: punta,
-    elegir: (u) => { if (!u) return; const d = destinoClic(u.id); if (d && d !== E.z) abrir(d); },
+    // clic en la zona ya abierta (pintada entera a este zoom): el mapa se acerca ahí para ver lo que tiene dentro
+    elegir: (u, e) => { if (!u) return; const d = destinoClic(u.id); if (d && d !== E.z) abrir(d); else if (e?.offsetX != null) M.zoomEn(e.offsetX, e.offsetY, 2.2, 380); },
     escape: subir,
     vista: debounce(() => { refrescarEscena(); escala(); }, 60),
     pintado: () => escala(),
