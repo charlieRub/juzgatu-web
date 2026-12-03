@@ -357,11 +357,12 @@ export function crearMapa(lienzo, canvas, eventos) {
       }
       c.globalAlpha = 1 - m;
       // bordes entre trozos: solo si se distinguen (un trozo debe medir algunos píxeles)
-      c.strokeStyle = css(mezcla(T.agua, T.tinta, 0.25));
+      // como en la prensa: lindes blancas finas, que separan sin ensuciar el color (de lejos, casi invisibles)
+      c.strokeStyle = css(T.papel);
       for (let i = 0; i < U.length; i++) {
         if (!vis[i]) continue; const u = U[i], tam = Math.min(u.bb[2] - u.bb[0], u.bb[3] - u.bb[1]) * V.s;
-        if (tam < 8) continue;
-        c.lineWidth = (tam > 40 ? 0.8 : 0.45) * px; c.stroke(u.path);
+        if (tam < 6) continue;
+        c.lineWidth = (tam > 60 ? 1 : tam > 20 ? 0.7 : 0.4) * px; c.stroke(u.path);
       }
       c.globalAlpha = 1;
     }
@@ -486,9 +487,11 @@ export function crearMapa(lienzo, canvas, eventos) {
         // un solo estilo, todo en mayúsculas; la jerarquía la dan el tamaño, el peso, el espaciado y el tono:
         // municipio (oscuro, negrita), distrito (más espaciado, gris), barrio (pequeño), provincia (gris claro)
         const tipo = r.tipo || (r.barrio ? "ba" : "mu");
-        const ST = { mu: [r.fuerte ? 760 : 700, 0.05, T.tinta], di: [700, 0.16, mezcla(T.papel, T.tinta, 0.68)],
-                     ba: [640, 0.09, mezcla(T.papel, T.tinta, 0.84)], pr: [650, 0.18, mezcla(T.papel, T.tinta, 0.6)] }[tipo];
-        const tam = r.tam || 11.5, txt = r.t.toLocaleUpperCase("es");
+        // como en los mapas de prensa: pueblos y barrios en letra normal (se leen antes que en mayúsculas);
+        // distritos, en versalitas espaciadas y grises; provincias, en gris, para que no compitan con los nombres de lugar
+        const ST = { mu: [r.fuerte ? 680 : 600, 0, T.tinta, false, 1.12], di: [640, 0.14, mezcla(T.papel, T.tinta, 0.62), true, 0.9],
+                     ba: [540, 0, mezcla(T.papel, T.tinta, 0.82), false, 1], pr: [600, 0.02, mezcla(T.papel, T.tinta, 0.7), false, 1] }[tipo];
+        const tam = (r.tam || 11.5) * ST[4], txt = ST[3] ? r.t.toLocaleUpperCase("es") : r.t;
         c.font = `${ST[0]} ${tam}px Geist, sans-serif`;
         if ("letterSpacing" in c) c.letterSpacing = `${ST[1]}em`;
         const w = c.measureText(txt).width, h = tam + 4;
@@ -507,8 +510,8 @@ export function crearMapa(lienzo, canvas, eventos) {
         puestos.push([sx, sy, w, h]);
         // al acercarse, cada nombre entra con un fundido corto (y sale igual al pasar su escala máxima)
         const op = Math.min(1, r.minS ? (V.s / r.minS - 1) / 0.14 + 0.2 : 1, r.maxS ? (r.maxS / V.s - 1) / 0.14 + 0.2 : 1);
-        c.lineWidth = tipo === "mu" ? 4.6 : 4;
-        c.strokeStyle = css(T.papel); c.globalAlpha = 0.95 * op;
+        c.lineWidth = tipo === "mu" ? 4 : 3.4;
+        c.strokeStyle = css(T.papel); c.globalAlpha = 0.9 * op;
         c.strokeText(txt, sx, sy); c.globalAlpha = op;
         c.fillStyle = css(ST[2]);
         c.fillText(txt, sx, sy); c.globalAlpha = 1;

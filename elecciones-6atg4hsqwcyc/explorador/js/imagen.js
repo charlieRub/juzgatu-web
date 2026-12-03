@@ -125,20 +125,20 @@ function cifras(c, d, x, y, w, col, columna = false) {
   return columna ? n * 64 : 62;
 }
 
+/** Cabecera de periódico: marca, antetítulo (lugar y elección), titular con el hallazgo y entradilla. */
 function cabecera(c, d, x, y, w, col, grande) {
   let yy = y;
   c.font = F(750, 22); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText("JuzgaTú", x, yy + 20);
   const bw = c.measureText("JuzgaTú").width; c.font = F(500, 14, true); c.fillStyle = col.tinta2; c.fillText("Explorador electoral", x + bw + 12, yy + 19);
-  yy += 52;
-  yy += texto(c, d.antetitulo.toLocaleUpperCase("es"), x, yy + 14, { font: F(560, 14, true), color: col.acento, ancho: w, alto: 20, max: 2 }) + 6;
-  yy += texto(c, d.titulo, x, yy + grande * 0.9, { font: F(760, grande), color: col.tinta, ancho: w, alto: grande * 1.05, max: 2 }) + 4;
-  if (d.contexto) yy += texto(c, d.contexto, x, yy + 18, { font: F(450, 19), color: col.tinta2, ancho: w, alto: 25, max: 2 }) + 6;
-  yy += 8;
-  if (d.frase) {
-    c.fillStyle = d.fraseColor; c.beginPath(); c.arc(x + 7, yy + 12, 7, 0, 6.3); c.fill();
-    yy += texto(c, d.frase, x + 24, yy + 18, { font: F(500, 18), color: col.tinta, ancho: w - 24, alto: 25, max: 4 }) + 12;
+  yy += 50;
+  yy += texto(c, d.sitio.toLocaleUpperCase("es"), x, yy + 15, { font: F(650, 15), color: col.acento, ancho: w, alto: 20, max: 2 });
+  yy += texto(c, d.antetitulo, x, yy + 15, { font: F(450, 14, true), color: col.tinta2, ancho: w, alto: 19, max: 2 }) + 12;
+  if (d.titular) {
+    c.fillStyle = d.fraseColor; c.fillRect(x, yy, 44, 5); yy += 16;   // filete del color del ganador, como en prensa
+    yy += texto(c, d.titular, x, yy + grande * 0.86, { font: F(760, grande), color: col.tinta, ancho: w, alto: grande * 1.1, max: 4 }) + 10;
   }
-  return yy - y;
+  if (d.entradilla) yy += texto(c, d.entradilla, x, yy + 17, { font: F(430, 19), color: col.tinta2, ancho: w, alto: 26, max: 3 }) + 10;
+  return yy - y + 8;
 }
 
 function pie(c, d, x, y, w, col) {
@@ -165,7 +165,7 @@ export async function componer(formato, d, col, pintarMapa) {
   };
   if (formato === "horizontal") {
     const izq = 500, mx = M + izq + 40, mw = W - mx - M;
-    let y = M; y += cabecera(c, d, M, y, izq, col, 50);
+    let y = M; y += cabecera(c, d, M, y, izq, col, 40);
     y += cifras(c, d, M, y + 4, izq, col) + 18;
     barras(c, d, M, y, izq, col);
     const altoLey = 150, mh = H - M - 70 - altoLey;
@@ -173,8 +173,8 @@ export async function componer(formato, d, col, pintarMapa) {
     leyenda(c, d.leyenda, mx, M + mh + 18, mw, col);
     pie(c, d, M, H - 64, W - 2 * M, col);
   } else {
-    let y = M; y += cabecera(c, d, M, y, W - 2 * M, col, 54);
-    const mh = 600; await ponerMapa(M, y, W - 2 * M, mh); y += mh + 20;
+    let y = M; y += cabecera(c, d, M, y, W - 2 * M, col, 44);
+    const mh = Math.min(640, H - y - 470); await ponerMapa(M, y, W - 2 * M, mh); y += mh + 20;
     y += leyenda(c, d.leyenda, M, y, W - 2 * M, col) + 14;
     const izq = 300;
     cifras(c, d, M, y, izq, col, true);
