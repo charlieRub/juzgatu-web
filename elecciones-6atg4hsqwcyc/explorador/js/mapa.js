@@ -35,7 +35,7 @@ export function crearMapa(lienzo, canvas, eventos) {
   let zObj = null;      // rueda: escala a la que se va, con el punto bajo el cursor fijo (se llega en unos fotogramas)
   let inercia = null;   // arrastre soltado con velocidad: sigue deslizándose y frena
   const invalidar = () => { snapV = null; lienzoV = null; sucio = true; };
-  let sel = null, hov = null, resalte = null, enfoque = null;
+  let sel = null, hov = null, resalte = null, enfoque = null, punto = null;
   let T = null;                                  // tokens de color del tema
   let rejilla = null;
   let limites = { min: 1e-5, max: 1 };
@@ -430,6 +430,13 @@ export function crearMapa(lienzo, canvas, eventos) {
     marca(hov, 1.8, T.tinta, false);
     marca(sel, 2.6, T.tinta, true);
     if (barre && esc.bb) c.restore();
+    // 4b. el punto buscado (una dirección o tu ubicación): chincheta con halo, siempre del mismo tamaño en pantalla
+    if (punto && m < 0.5) {
+      const [x, y] = punto, r = 7 * px;
+      c.beginPath(); c.arc(x, y, r + 3 * px, 0, 6.2832); c.fillStyle = css(T.papel); c.fill();
+      c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fillStyle = css(T.tinta); c.fill();
+      c.beginPath(); c.arc(x, y, r * 0.38, 0, 6.2832); c.fillStyle = css(T.papel); c.fill();
+    }
     // 5. rótulos (en píxeles de pantalla, con halo, sin pisarse; primero los de más prioridad)
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!morphT0 && esc.rotulos.length) {
@@ -594,7 +601,7 @@ export function crearMapa(lienzo, canvas, eventos) {
       if (barrer && !MOV_REDUCIDO.matches) { barrido = 0; barridoT0 = performance.now(); }
       construirRejilla(); invalidar();
     },
-    marcas(m) { if ("sel" in m) sel = m.sel; if ("hov" in m) hov = m.hov; if ("resalte" in m) resalte = m.resalte; if ("enfoque" in m) enfoque = m.enfoque; invalidar(); },
+    marcas(m) { if ("sel" in m) sel = m.sel; if ("hov" in m) hov = m.hov; if ("resalte" in m) resalte = m.resalte; if ("enfoque" in m) enfoque = m.enfoque; if ("punto" in m) punto = m.punto; invalidar(); },
     morph(a) {
       morphDe = morph; morphA = a;
       if (MOV_REDUCIDO.matches) { morph = a; morphT0 = 0; sucio = true; return; }

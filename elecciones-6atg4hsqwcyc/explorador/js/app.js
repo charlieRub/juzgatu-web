@@ -7,7 +7,7 @@ import { D, FAMILIAS, NOMBRE_NIVEL, zona, cadena, nivelDe, codDe, provDe, munDe,
 import { crearMapa } from "./mapa.js";
 import { proyeccion, lectorAMundo } from "./topo.js";
 import { pintarPieza } from "./piezas.js";
-import { pintarFicha, VARIABLES, nombreFam, artFam, colorFam } from "./ficha.js";
+import { pintarFicha, pintarCargando, VARIABLES, nombreFam, artFam, colorFam } from "./ficha.js";
 
 // ── estado ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 const INICIAL = { z: "es", el: null, desde: null, capa: "gana", partido: null, variable: "renta_pp", superponer: null, intensidad: null, foco: null, nombres: null, vista: "territorio", solo: null, pest: null, cmp: null, frente: null, pieza: null, lamTabla: null, lamFam: null, lamTramo: null, lamSonda: null, lamVista: null, lamDesde: null, lamBuscar: null, lamCuad: null, lamOtra: null, lamTelar: null, lamNivel: null, lamA: null, lamB: null, lamVar: null, lamModo: null };
@@ -30,7 +30,10 @@ function escribirURL() {
   if (E.capa !== "cambio") q.delete("desde");
   if (!E.pieza) for (const k of Object.keys(CLAVES)) if (k.startsWith("lam")) q.delete(CLAVES[k]);
   const h = "#" + q.toString();
-  if (location.hash !== h) history.replaceState(null, "", h);
+  if (location.hash === h) return;
+  // cambiar de zona es un paso que «Atrás» deshace (como en cualquier mapa); el resto de ajustes no llena el historial
+  const zAntes = new URLSearchParams(location.hash.slice(1)).get("z") || "es";
+  if (zAntes !== E.z) history.pushState(null, "", h); else history.replaceState(null, "", h);
 }
 
 // ── tokens ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -446,14 +449,16 @@ function destinoClic(id) {
 export async function abrir(id, { volar = true, pest = null } = {}) {
   if (!zona(id)) return;
   E.z = id; E.solo = null; if (pest) E.pest = pest;
+  if (puntoZona && id !== puntoZona) { puntoZona = null; M.marcas({ punto: null }); }
   const pp = provDe(id);
-  const hoja = innerWidth <= 820 ? (id === "es" ? "peek" : "media") : null;
+  const hoja = innerWidth <= 820 ? "peek" : null;
   const pedido = id;
   // El mapa responde en el acto: vuela ya hacia la zona (su recuadro viene en el índice) mientras llegan sus datos;
   // al llegar, el vuelo se corrige sin volver a arrancar.
   const falta = pp && (!cargada(pp) || (["se", "di"].includes(nivelDe(id)) && !D.prov[pp]?.secListo));
   if (falta) {
     if (volar) M.ir(encuadreZona(id, hoja || undefined), 720);
+    pintarCargando($("#ficha-dentro"), zona(id)); migas(); hojaA(hoja);
     if (!cargada(pp)) { pedirProvincia(pp); await D.cargas[pp]?.catch(() => {}); }
     // Abrir una sección o un distrito necesita los datos de sección, que llegan aparte.
     if (["se", "di"].includes(nivelDe(id))) { await D.secCargas[pp]?.catch?.(() => {}); }
@@ -469,9 +474,13 @@ export async function abrir(id, { volar = true, pest = null } = {}) {
 function subir() { const z = zona(E.z); if (z?.padre) { let p = z.padre; if (zona(p)?.nivel === "di" && zona(zona(p).padre)?.hijos.length === 1) p = zona(p).padre; if (zona(p)?.nivel === "ca" && zona(p).hijos.length === 1) p = zona(p).padre; abrir(p); } }
 
 function migas() {
-  const nav = $("#migas"), c = cadena(E.z);
+  const nav = $("#migas"), c0 = cadena(E.z);
+  // sin nombres repetidos: una comunidad que se llama como su provincia (Madrid, Ceuta…) no se repite, y una provincia
+  // que se llama como su capital se distingue («Provincia de Sevilla › Sevilla»)
+  const c = c0.filter((z, i) => !(z.nivel === "ca" && c0[i + 1] && (z.hijos.length === 1 || sinTildes(c0[i + 1].nombre) === sinTildes(z.nombre))));
+  const rotulo = (z, i) => z.nivel === "pr" && c[i + 1] && sinTildes(c[i + 1].nombre.split("/")[0]) === sinTildes(z.nombre.split("/")[0]) ? `Provincia de ${z.nombre}` : z.nombre || NOMBRE_NIVEL[z.nivel];
   nav.replaceChildren(...c.flatMap((z, i) => {
-    const b = html(`<button type="button" data-id="${z.id}" ${i === c.length - 1 ? 'aria-current="location"' : ""}>${esc(z.nombre || NOMBRE_NIVEL[z.nivel])}</button>`);
+    const b = html(`<button type="button" data-id="${z.id}" ${i === c.length - 1 ? 'aria-current="location"' : ""}>${esc(rotulo(z, i))}</button>`);
     b.onclick = () => abrir(z.id);
     return i ? [html(`<span class="sep" aria-hidden="true">›</span>`), b] : [b];
   }));
@@ -507,6 +516,7 @@ function disponibleEn(el, id) { const z = zona(id); return !!z?.r[el]; }
 function segmentos() {
   for (const [sel, clave] of [["#capa", "capa"], ["#vista", "vista"]]) for (const b of $$(`${sel} button`)) b.setAttribute("aria-checked", String(b.dataset.v === E[clave]));
   for (const b of $$("#capa button")) b.disabled = b.dataset.v === "barrio" && !hayBarrio();
+  $("#votantes-btn")?.setAttribute("aria-pressed", String(E.vista === "votantes"));
 }
 const hayBarrio = () => Object.keys(VARIABLES).length > 0;
 function chips() {
@@ -581,10 +591,16 @@ $("#vista").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-v]"); if (!b || b.dataset.v === E.vista) return; E.vista = b.dataset.v;
   refrescarEscena({ forzar: true });
   M.morph(E.vista === "votantes" ? 1 : 0);
-  M.ir(encuadreZona(E.z), MOV_REDUCIDO.matches ? 0 : 1100);
+  // se queda el mismo encuadre: los círculos crecen desde donde está cada zona. Solo si la zona abierta acabaría fuera
+  // de la vista, el mapa va hacia ella
+  const us = (escenaAct?.trozos || []).filter((u) => u.id === E.z || dentroDe(u.id, E.z));
+  const bbz = unirBB(us.map((u) => (E.vista === "votantes" && u.o ? [u.o[0] - u.r, u.o[1] - u.r, u.o[0] + u.r, u.o[1] + u.r] : u.bb)));
+  if (bbz && !intersecta(bbz, M.bbVista())) M.ir(encuadreZona(E.z), MOV_REDUCIDO.matches ? 0 : 1100);
   segmentos(); rotuloVista(); escribirURL();
 });
 
+$("#votantes-btn").onclick = () => $(`#vista button[data-v="${E.vista === "votantes" ? "territorio" : "votantes"}"]`).click();
+$("#ver-mapa").onclick = () => hojaA("peek");
 function rotuloVista() {
   const t = $("#rotulo-vista"), niv = new Set(escenaAct?.trozos.map((u) => u.nivel));
   const z = zona(E.z), el = D.elecciones.find((e) => e.id === E.el);
@@ -800,20 +816,50 @@ function ctx() {
 // ── buscador ───────────────────────────────────────────────────────────────────────────────────────────────────────
 const inp = $("#buscar"), sug = $("#sugerencias");
 let opciones = [], activa = -1;
-inp.addEventListener("input", () => {
-  activa = -1; opciones = buscar(inp.value);
+// Direcciones: CartoCiudad (IGN y Ministerio de Transportes), el buscador oficial de portales. Solo se le envía lo que se
+// escribe, y solo cuando parece una dirección (lleva número, coma o tipo de vía) o no hay ningún sitio con ese nombre.
+const VIA = /^(c\/|cl\.?|calle|avda?\.?|avenida|plaza|pl\.?|paseo|pº|camino|carretera|ctra\.?|ronda|travesía|travesia|glorieta|rambla|vía|via|urbanización|urb\.?|carrer|rúa|rua|kalea|passeig|avinguda|plaça|placa)\s/i;
+const pareceDireccion = (q, locales) => VIA.test(q) || /\d/.test(q) && /[a-záéíóúñ]{3}/i.test(q) || q.includes(",") || (!locales && q.length >= 5);
+let tDir = 0, pedidoDir = 0, direcciones = [], buscandoDir = false;
+function pintarSugerencias() {
   const q = inp.value.trim();
   if (!q) { sug.hidden = true; inp.setAttribute("aria-expanded", "false"); return; }
-  sug.replaceChildren(...(opciones.length ? opciones.map((o, i) => html(`<li role="option" id="op${i}" aria-selected="false"><b>${esc(o.t)}</b><small>${esc(o.sub || "")}</small><em>${esc(NOMBRE_NIVEL[nivelDe(o.id)])}</em></li>`))
-    : [html(`<li class="vacio" role="option" aria-disabled="true">Sin resultados. Las secciones aparecen al abrir su provincia.</li>`)]));
+  const loc = buscar(q).slice(0, direcciones.length ? 6 : 9);
+  opciones = [...loc, ...direcciones];
+  const fila = (o, i) => o.dir
+    ? `<li role="option" id="op${i}" aria-selected="false" class="dir"><b>${esc(o.t)}</b><small>${esc(o.sub)}</small><em>Dirección</em></li>`
+    : `<li role="option" id="op${i}" aria-selected="false"><b>${esc(o.t)}</b><small>${esc(o.sub || "")}</small><em>${esc(o.tipo || NOMBRE_NIVEL[nivelDe(o.id)])}</em></li>`;
+  const filas = opciones.map(fila);
+  if (direcciones.length) filas.splice(loc.length, 0, `<li class="grupo" aria-hidden="true">Direcciones (CartoCiudad, IGN): te lleva a su sección</li>`);
+  if (buscandoDir) filas.push(`<li class="vacio" role="option" aria-disabled="true">Buscando la dirección…</li>`);
+  else if (!opciones.length) filas.push(`<li class="vacio" role="option" aria-disabled="true">Sin resultados. Prueba con un municipio, un barrio o una dirección con su número (por ejemplo, «Calle Mayor 5, Soria»).</li>`);
+  sug.innerHTML = filas.join("");
   sug.hidden = false; inp.setAttribute("aria-expanded", "true");
-  sug.querySelectorAll("li[id]").forEach((li, i) => (li.onpointerdown = (e) => { e.preventDefault(); elegir(i); }));
+  sug.querySelectorAll("li[id]").forEach((li) => (li.onpointerdown = (e) => { e.preventDefault(); elegir(Number(li.id.slice(2))); }));
+}
+inp.addEventListener("input", () => {
+  activa = -1; direcciones = []; clearTimeout(tDir);
+  const q = inp.value.trim();
+  buscandoDir = q.length >= 4 && pareceDireccion(q, buscar(q).length > 0);
+  pintarSugerencias();
+  if (!buscandoDir) return;
+  const n = ++pedidoDir;
+  tDir = setTimeout(async () => {
+    try {
+      const r = await fetch(`https://www.cartociudad.es/geocoder/api/geocoder/candidates?limit=5&q=${encodeURIComponent(q)}`);
+      const l = r.ok ? await r.json() : [];
+      if (n !== pedidoDir) return;
+      direcciones = (Array.isArray(l) ? l : []).filter((c) => c.lat != null && c.lng != null && c.countryCode === "011")
+        .map((c) => ({ dir: true, lat: c.lat, lng: c.lng, t: c.address || q, sub: [c.postalCode, c.muni !== c.poblacion ? c.poblacion : "", c.muni, c.province].filter(Boolean).join(", ") }));
+    } catch (e) { if (n !== pedidoDir) return; direcciones = []; }
+    buscandoDir = false; pintarSugerencias();
+  }, 320);
 });
 inp.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault(); if (!opciones.length) return;
     activa = (activa + (e.key === "ArrowDown" ? 1 : -1) + opciones.length) % opciones.length;
-    sug.querySelectorAll("li").forEach((li, i) => li.setAttribute("aria-selected", String(i === activa)));
+    sug.querySelectorAll("li[id]").forEach((li) => li.setAttribute("aria-selected", String(li.id === `op${activa}`)));
     inp.setAttribute("aria-activedescendant", `op${activa}`);
     sug.querySelector(`#op${activa}`)?.scrollIntoView({ block: "nearest" });
   }
@@ -823,8 +869,8 @@ inp.addEventListener("keydown", (e) => {
 inp.addEventListener("blur", () => setTimeout(() => { sug.hidden = true; inp.setAttribute("aria-expanded", "false"); }, 150));
 function elegir(i) {
   const o = opciones[i]; if (!o) return;
-  sug.hidden = true; inp.value = ""; inp.blur(); inp.setAttribute("aria-expanded", "false");
-  abrir(o.id);
+  sug.hidden = true; inp.value = ""; inp.blur(); inp.setAttribute("aria-expanded", "false"); direcciones = [];
+  if (o.dir) irAPunto(o.lat, o.lng, o.t); else abrir(o.id);
 }
 addEventListener("keydown", (e) => {
   if (e.key === "/" && document.activeElement !== inp && !/input|select|textarea/i.test(document.activeElement?.tagName)) { e.preventDefault(); inp.focus(); }
@@ -832,25 +878,35 @@ addEventListener("keydown", (e) => {
 });
 
 // ── mi sección (la posición no sale del navegador) ──────────────────────────────────────────────────────────────────
+/** Abre la sección donde cae un punto (tu ubicación o una dirección) y lo marca en el mapa. */
+let puntoZona = null;
+async function irAPunto(lat, lon, que) {
+  const [wx, wy] = lectorAMundo(lat, lon);
+  const dentro = (f) => wx >= f.bb[0] && wx <= f.bb[2] && wy >= f.bb[1] && wy <= f.bb[3] && hitCtx.isPointInPath(f.path, wx, wy);
+  // por la geometría municipal si ya está (más fina que la provincial, simplificada a 1 km), si no por la provincial
+  let prov = D.geo.pr.find(dentro);
+  if (!prov) { const m = D.geo.mu.find(dentro); if (m) prov = { id: "pr:" + m.id.slice(3, 5) }; }
+  if (!prov) return avisar(que ? `${que} no está en ningún municipio del mapa` : "Tu ubicación no está en España", 4500);
+  const pp = prov.id.slice(3);
+  pedirProvincia(pp); await D.cargas[pp];
+  const s = D.prov[pp].sec.find(dentro);
+  if (!s) return avisar(que ? `No se encontró la sección de ${que}` : "No se encontró tu sección", 4500);
+  puntoZona = s.id; M.marcas({ punto: [wx, wy] });
+  await abrir(s.id);
+  avisar(que ? `${que}: sección ${s.id.slice(10)} del distrito ${s.id.slice(8, 10)}` : `Estás en la sección ${s.id.slice(10)} del distrito ${s.id.slice(8, 10)}`, 4500);
+}
 $("#ubicar").onclick = () => {
-  if (!navigator.geolocation) return avisar("Este navegador no da la ubicación");
+  if (!navigator.geolocation) return avisar("Este navegador no da la ubicación. Escribe tu calle y número en el buscador.", 5000);
   avisar("Buscando tu ubicación. No sale de tu navegador.");
-  navigator.geolocation.getCurrentPosition(async (p) => {
-    const [wx, wy] = lectorAMundo(p.coords.latitude, p.coords.longitude);
-    const prov = D.geo.pr.find((f) => wx >= f.bb[0] && wx <= f.bb[2] && wy >= f.bb[1] && wy <= f.bb[3] && hitCtx.isPointInPath(f.path, wx, wy));
-    if (!prov) return avisar("Tu ubicación no está en España");
-    const pp = prov.id.slice(3);
-    pedirProvincia(pp); await D.cargas[pp];
-    const s = D.prov[pp].sec.find((f) => wx >= f.bb[0] && wx <= f.bb[2] && wy >= f.bb[1] && wy <= f.bb[3] && hitCtx.isPointInPath(f.path, wx, wy));
-    if (!s) return avisar("No se encontró tu sección");
-    abrir(s.id);
-  }, () => avisar("No se pudo saber tu ubicación"), { maximumAge: 60000, timeout: 9000 });
+  navigator.geolocation.getCurrentPosition((p) => irAPunto(p.coords.latitude, p.coords.longitude, null),
+    (e) => avisar(e.code === 1 ? "Sin permiso para ver tu ubicación. Puedes darlo en el navegador o escribir tu calle y número en el buscador."
+      : "No se pudo saber tu ubicación. Escribe tu calle y número en el buscador.", 6000), { maximumAge: 60000, timeout: 9000 });
 };
 const hitCtx = document.createElement("canvas").getContext("2d");
 
 // ── avisos y anuncios ──────────────────────────────────────────────────────────────────────────────────────────────
 let avisoT = 0;
-export function avisar(t) { const a = $("#aviso"); a.textContent = t; a.hidden = false; clearTimeout(avisoT); avisoT = setTimeout(() => (a.hidden = true), 2200); }
+export function avisar(t, ms = 2200) { const a = $("#aviso"); a.textContent = t; a.hidden = false; clearTimeout(avisoT); avisoT = setTimeout(() => (a.hidden = true), Math.max(ms, 1500 + t.length * 45)); }
 function anunciar(t) { $("#vivo").textContent = t; }
 
 // ── hoja deslizable (móvil) ─────────────────────────────────────────────────────────────────────────────────────────
@@ -930,9 +986,9 @@ async function iniciar() {
   Object.assign(M.V, M.encuadre(es, 0.04, huecos()));
   refrescarEscena({ barrer: true, forzar: true });
   if (E.vista === "votantes") M.morph(1);
-  if (E.z !== "es") { M.ir(encuadreZona(E.z, innerWidth <= 820 ? "media" : undefined), 0); refrescarEscena({ forzar: true }); }
+  if (E.z !== "es") { M.ir(encuadreZona(E.z, innerWidth <= 820 ? "peek" : undefined), 0); refrescarEscena({ forzar: true }); }
   pintarTodo();
-  hojaA(innerWidth <= 820 && E.z !== "es" ? "media" : null);
+  hojaA(null);
   // Los datos de sección llegan después de la primera pintura: se repinta lo que los use.
   addEventListener("juzgatu:secciones", (e) => {
     if (!M) return;

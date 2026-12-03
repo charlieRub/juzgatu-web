@@ -153,6 +153,7 @@ function cabecera(z) {
   return `<header class="zcab">
     <p class="tipo"><span>${esc(tipo)}</span>${el?.provisional ? `<span class="sello" title="${esc(el.notaDatos)}">Provisional, sin voto exterior</span>` : ""}</p>
     <h1>${esc(z.nivel === "se" ? `Sección ${z.cod.slice(7)}` : z.nombre)}</h1>
+    ${lineaGana(z)}
     ${ctxt || pob ? `<p class="contexto">${esc(ctxt)}${pob ? `${ctxt ? ". " : ""}${miles(pob)} habitantes (Censo Anual a 1-1-2026)` : ""}</p>` : ""}
     ${z.nivel === "se" && z.barrioOf ? `<p class="contexto barrio-ign" title="Barrio oficial del ayuntamiento (o de Eustat en el País Vasco). La sección se asigna al barrio con el que comparte más superficie.">Barrio: <b>${esc(z.barrioOf)}</b>${z.barrioOfDiv ? " (la sección cruza el límite con otro barrio)" : ""}</p>` : ""}
     ${z.nivel === "se" && !z.barrioOf && z.barrioIgn ? `<p class="contexto barrio-ign" title="Instituto Geográfico Nacional, Nomenclátor Geográfico Básico: nombre y punto del barrio, sin límite. Es el más cercano de su municipio, una orientación y no un límite oficial.">Topónimo cercano (IGN): <b>${esc(z.barrioIgn)}</b>${z.barrioDist > 600 ? ` (a ${miles(Math.round(z.barrioDist / 100) * 100)} m)` : ""}</p>` : ""}
@@ -163,6 +164,28 @@ function cabecera(z) {
     </div></header>`;
 }
 
+/** Lo primero que se busca al abrir un sitio: quién ganó, con cuánto y cómo cambió desde la elección anterior. */
+function lineaGana(z) {
+  const { E } = C, r = res(z, E.el), g = ganador(r);
+  if (!r || !g) return "";
+  const el = elDe(E.el), i = D.elecciones.findIndex((e) => e.id === E.el);
+  const ant = D.elecciones.slice(0, i).reverse().find((e) => res(z, e.id)), ra = ant ? res(z, ant.id) : null, ga = ganador(ra);
+  const empate = g.margen < 0.05 && g.segundo;
+  let t = empate ? `Empate entre ${artFam(g.id)} y ${artFam(g.segundo)}, con el ${pct(cuota(r, g.id))} de los votos válidos cada uno`
+    : `Ganó ${artFam(g.id)}, con el ${pct(cuota(r, g.id))} de los votos válidos`;
+  if (ra && !empate) {
+    const d = cuota(r, g.id) - cuota(ra, g.id);
+    t += ` (${pts(d)} puntos frente a ${ant.corto})`;
+    if (ga && ga.id !== g.id) t += `. En ${ant.corto} ganó ${artFam(ga.id)}`;
+  }
+  return `<p class="gana" style="--c:${colorFam(empate ? "OTROS" : g.id)}"><i aria-hidden="true"></i><span>${esc(t)}.</span>${el?.provisional ? "" : ""}</p>`;
+}
+/** Mientras llegan los datos de una zona: su nombre ya en la ficha y un aviso, en vez de seguir enseñando la anterior. */
+export function pintarCargando(box, z) {
+  if (!z) return;
+  box.innerHTML = `<header class="zcab"><p class="tipo"><span>${esc(NOMBRE_NIVEL[z.nivel] || "")}</span></p><h1>${esc(z.nivel === "se" ? `Sección ${z.cod.slice(7)}` : z.nombre)}</h1>
+    <p class="contexto cargando-ficha"><i aria-hidden="true"></i>Cargando los datos de ${esc(z.nivel === "se" ? "la sección" : z.nombre)}…</p></header>`;
+}
 /** Escrutinio sin redondear hacia arriba: con las mesas si las hay, y nunca «100 %» si falta alguna. */
 const dec2Abajo = (p) => (Math.floor(p * 100) / 100).toFixed(2).replace(".", ",");
 export function escrutadoTxt(r, el) {

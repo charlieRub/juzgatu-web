@@ -240,7 +240,7 @@ export function cargarProvincia(pp) {
 function entrada(z) {
   const p = z.padre ? D.Z.get(z.padre) : null;
   const pr = provDe(z.id) ? D.Z.get("pr:" + provDe(z.id)) : null;
-  const sub = z.nivel === "mu" ? pr?.nombre : z.nivel === "pr" || z.nivel === "ca" ? NOMBRE_NIVEL[z.nivel] : z.nivel === "di" ? `${D.Z.get(munDe(z.id))?.nombre || ""}` : `${p?.nombre || ""}, ${D.Z.get(munDe(z.id))?.nombre || ""}`;
+  const sub = z.nivel === "mu" ? pr?.nombre : z.nivel === "pr" ? p?.nombre || "" : z.nivel === "ca" ? "España" : z.nivel === "di" ? `${D.Z.get(munDe(z.id))?.nombre || ""}` : `${p?.nombre || ""}, ${D.Z.get(munDe(z.id))?.nombre || ""}`;
   return { id: z.id, t: z.nombre, n: normal(z.nombre), sub, cod: z.cod, pob: z.pob || 0 };
 }
 function construirBusqueda() { D.busqueda = [...D.Z.values()].filter((z) => ["ca", "pr", "mu", "di"].includes(z.nivel)).map(entrada); }
@@ -250,7 +250,7 @@ function ampliarBusqueda(pp) {
   // barrios del IGN: se buscan por su nombre y llevan a la sección donde está su punto
   const B = D.barriosIgn[pp];
   if (B) B.nombre.forEach((nom, i) => { const id = "se:" + B.cs[i]; if (!D.Z.get(id)) return;
-    D.busqueda.push({ id, t: nom, n: normal(nom), sub: `Topónimo IGN, ${D.Z.get("mu:" + B.cmun[i])?.nombre || ""}`, cod: B.cs[i], pob: B.pob[i] }); });
+    D.busqueda.push({ id, t: nom, n: normal(nom), sub: `${D.Z.get("mu:" + B.cmun[i])?.nombre || ""}. Abre la sección donde está su punto (IGN)`, tipo: "Barrio", cod: B.cs[i], pob: B.pob[i] }); });
 }
 export function buscar(q, max = 9) {
   const n = normal(q.trim()); if (!n) return [];
@@ -261,7 +261,7 @@ export function buscar(q, max = 9) {
     if (b.n === n) s = 100; else if (b.n.startsWith(n)) s = 80; else if (b.n.includes(" " + n)) s = 60; else if (b.n.includes(n)) s = 40;
     else if (num.length >= 4 && b.cod.startsWith(num)) s = 50; else if (num.length >= 3 && b.cod.endsWith(num)) s = 20;
     if (!s) continue;
-    const peso = { ca: 6, pr: 5, mu: 3, di: 1, se: 0 }[nivelDe(b.id)] || 0;
+    const peso = { ca: 3, pr: 4, mu: 7, di: 9, se: 0 }[nivelDe(b.id)] || 0;
     out.push([s + peso + Math.log10(1 + b.pob) * 2, b]);
   }
   return out.sort((a, b) => b[0] - a[0]).slice(0, max).map((x) => x[1]);

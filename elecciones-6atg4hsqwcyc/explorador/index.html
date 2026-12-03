@@ -79,6 +79,7 @@
       <div class="zoom" role="group" aria-label="Zoom">
         <button type="button" id="nombres" aria-label="Mostrar u ocultar los nombres de barrios y municipios" aria-pressed="true" title="Nombres (con ellos ocultos, solo el de la ciudad)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 13L6 3h1l3.5 10M3.8 9.5h5.4M11 8.5h3M11 11.5h3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button type="button" id="calles" aria-label="Mostrar u ocultar el callejero del IGN" aria-pressed="true" title="Calles (IGN), al acercarse"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 5h12M2 11h12M5 2v12M11 2v12" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
+        <button type="button" id="votantes-btn" class="solo-movil" aria-pressed="false" aria-label="Cada zona del tamaño de sus votantes" title="Sus votantes: cada zona, un círculo del tamaño de sus votantes"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="5.5" cy="9.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11.5" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
         <button type="button" id="mas" aria-label="Acercar">+</button>
         <button type="button" id="menos" aria-label="Alejar">−</button>
         <button type="button" id="encuadre" aria-label="Encuadrar la zona abierta"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
@@ -95,6 +96,7 @@
     <div class="asa" id="asa" aria-hidden="true"><i></i></div>
     <div class="ficha-dentro" id="ficha-dentro"></div>
   </aside>
+  <button type="button" class="ver-mapa" id="ver-mapa"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5zM5.5 2v10.5M10.5 3.5V14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Ver mapa</button>
 
   <section class="lamina" id="lamina" aria-label="Análisis, otra mirada" hidden></section>
 </main>
