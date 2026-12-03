@@ -135,6 +135,32 @@ function resultado(c, d, x, y, w, col, nFichas = 4) {
   return yy + 72 - y;
 }
 
+/** Con superposición: una fila por tramo del dato, con la barra del voto sumado en sus zonas y quién saca más. */
+function porTramos(c, d, x, y, w, col) {
+  const T = d.tramosVoto; let yy = y;
+  c.font = F(650, 15); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText(lineas(c, T.titulo, w, 1)[0], x, yy + 14); yy += 26;
+  // la clave de colores de las barras
+  let xx = x;
+  for (const k of T.claves) { c.font = F(500, 13); const tw = c.measureText(k.nombre).width; if (xx + tw + 26 > x + w) { xx = x; yy += 20; }
+    c.fillStyle = k.color; redondo(c, xx, yy + 3, 10, 10, 2); c.fill(); c.fillStyle = col.tinta2; c.fillText(k.nombre, xx + 15, yy + 12); xx += tw + 32; }
+  yy += 26;
+  const et = 118, der = 100, bw = w - et - der - 20, h = 12;
+  for (const f of T.filas) {
+    if (f.foco) { c.strokeStyle = col.tinta; c.lineWidth = 1.5; redondo(c, x - 6, yy - 4, w + 12, 26, 6); c.stroke(); }
+    c.fillStyle = f.muestra; redondo(c, x, yy + 3, 14, 12, 2); c.fill(); c.strokeStyle = col.linea; c.lineWidth = 1; c.stroke();
+    c.font = F(500, 13); c.fillStyle = col.tinta2; c.textAlign = "left"; c.fillText(lineas(c, f.et, et - 22, 1)[0], x + 20, yy + 14);
+    const bx = x + et; c.save(); redondo(c, bx, yy + 3, bw, h, h / 2); c.clip(); c.fillStyle = col.suave; c.fillRect(bx, yy + 3, bw, h);
+    let px = bx; for (const p of f.partes) { const pw = bw * p.p / 100; c.fillStyle = p.color; c.fillRect(px, yy + 3, pw, h); c.fillStyle = col.papel; c.fillRect(px + pw - 1.2, yy + 3, 1.2, h); px += pw; }
+    c.restore();
+    const lx = bx + bw + 14; c.fillStyle = f.lider.color; c.beginPath(); c.arc(lx + 4, yy + 9, 4, 0, 6.3); c.fill();
+    c.font = F(500, 13); c.fillStyle = col.tinta; const nt = `${f.lider.nombre} `; c.fillText(nt, lx + 13, yy + 14);
+    c.font = F(720, 13); c.fillText(f.lider.pct, lx + 13 + c.measureText(nt).width + 0, yy + 14);
+    yy += 26;
+  }
+  yy += texto(c, "Votos válidos sumados de las zonas de cada tramo. Son zonas, no personas.", x, yy + 12, { font: F(400, 12), color: col.tinta2, ancho: w, alto: 16, max: 2 });
+  return yy + 8 - y;
+}
+
 /** Las cifras clave en una línea discreta: «Participación 82,0 %   Votantes 1.988.478   Censo 2.424.214». */
 function cifrasLinea(c, d, x, y, w, col) {
   if (!d.cifras.length) return 0;
@@ -193,7 +219,7 @@ export async function componer(formato, d, col, pintarMapa) {
   if (formato === "horizontal") {
     const izq = 540, mx = M + izq + 56, mw = W - mx - M, abajo = H - M - PIE;
     let y = M; y += cabecera(c, d, M, y, izq, col, 46) + 18;
-    y += resultado(c, d, M, y, izq, col, 4) + 10;
+    y += (d.tramosVoto ? porTramos(c, d, M, y, izq, col) : resultado(c, d, M, y, izq, col, 4)) + 10;
     cifrasLinea(c, d, M, y, izq, col);
     const hl = medir((cc) => leyenda(cc, d.leyenda, 0, 0, izq, col));
     leyenda(c, d.leyenda, M, abajo - hl, izq, col);
@@ -202,11 +228,11 @@ export async function componer(formato, d, col, pintarMapa) {
   } else {
     const ancho = W - 2 * M;
     let y = M; y += cabecera(c, d, M, y, ancho, col, 46) + 8;
-    const hl = medir((cc) => leyenda(cc, d.leyenda, 0, 0, ancho, col)), hr = medir((cc) => resultado(cc, d, 0, 0, ancho, col, 4) + cifrasLinea(cc, d, 0, 0, ancho, col));
+    const hl = medir((cc) => leyenda(cc, d.leyenda, 0, 0, ancho, col)), hr = medir((cc) => (d.tramosVoto ? porTramos(cc, d, 0, 0, ancho, col) : resultado(cc, d, 0, 0, ancho, col, 4)) + cifrasLinea(cc, d, 0, 0, ancho, col));
     const fin = H - M - PIE, mh = Math.max(300, fin - y - hl - hr - 52);
     await ponerMapa(M, y, ancho, mh); y += mh + 22;
     y += leyenda(c, d.leyenda, M, y, ancho, col) + 22;
-    y += resultado(c, d, M, y, ancho, col, 4) + 4;
+    y += (d.tramosVoto ? porTramos(c, d, M, y, ancho, col) : resultado(c, d, M, y, ancho, col, 4)) + 4;
     cifrasLinea(c, d, M, y, ancho, col);
     pie(c, d, M, H - M - 16, ancho, col);
   }
