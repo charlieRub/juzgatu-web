@@ -380,7 +380,12 @@ function construirEscena(fs = pintables()) {
       : (rango < 2 ? 1 : rango < 8 ? 1.5 : rango < 20 ? 2.3 : rango < 50 ? 3.5 : pob >= 1000 ? 5 : 8);
     if (esCA) {
       // de entrada, solo las provincias (en su centro); al acercarse dejan paso a las ciudades
-      for (const f of D.geo.pr) if (dentroDe(f.id, region)) ponRot(zona(f.id), f, { maxS: s0 * 1.6, tam: 13, fuerte: true, tipo: "mu" });
+      // si el centro de la provincia cae fuera de ella (Las Palmas: en el mar entre islas), el nombre va en su capital
+      // si su centro no cabe (bajo los botones, o pisando otro nombre), el de la provincia va en su capital
+      for (const f of D.geo.pr) if (dentroDe(f.id, region)) {
+        const cap = caps.find((z) => provDe(z.id) === f.id.slice(3)), fc = cap && (cap.fd || cap.f);
+        ponRot(zona(f.id), f, { maxS: s0 * 1.6, tam: 13, fuerte: true, tipo: "mu", ...(fc ? { alt: fc.c } : {}) });
+      }
       for (const z of caps) ponRot(z, z.fd || z.f, { minS: s0 * 1.6, ...tamMu(z), fuerte: true });
     } else for (const z of caps) ponRot(z, z.fd || z.f, { ...tamMu(z), fuerte: true });
     // el primer escalón se ve ya al abrir (sin umbral: un umbral justo en la escala de entrada lo dejaría a medio fundido)
@@ -449,6 +454,7 @@ function destinoClic(id) {
 export async function abrir(id, { volar = true, pest = null } = {}) {
   if (!zona(id)) return;
   E.z = id; E.solo = null; if (pest) E.pest = pest;
+  cerrarAviso();
   if (puntoZona && id !== puntoZona) { puntoZona = null; M.marcas({ punto: null }); }
   const pp = provDe(id);
   const hoja = innerWidth <= 820 ? "peek" : null;
@@ -601,6 +607,7 @@ $("#vista").addEventListener("click", (e) => {
 
 $("#votantes-btn").onclick = () => $(`#vista button[data-v="${E.vista === "votantes" ? "territorio" : "votantes"}"]`).click();
 $("#ver-mapa").onclick = () => hojaA("peek");
+if (innerWidth <= 820) $("#buscar").placeholder = "Pueblo o calle y nº";
 function rotuloVista() {
   const t = $("#rotulo-vista"), niv = new Set(escenaAct?.trozos.map((u) => u.nivel));
   const z = zona(E.z), el = D.elecciones.find((e) => e.id === E.el);
@@ -832,7 +839,7 @@ function pintarSugerencias() {
   const filas = opciones.map(fila);
   if (direcciones.length) filas.splice(loc.length, 0, `<li class="grupo" aria-hidden="true">Direcciones (CartoCiudad, IGN): te lleva a su sección</li>`);
   if (buscandoDir) filas.push(`<li class="vacio" role="option" aria-disabled="true">Buscando la dirección…</li>`);
-  else if (!opciones.length) filas.push(`<li class="vacio" role="option" aria-disabled="true">Sin resultados. Prueba con un municipio, un barrio o una dirección con su número (por ejemplo, «Calle Mayor 5, Soria»).</li>`);
+  else if (!opciones.length) filas.push(`<li class="vacio" role="option" aria-disabled="true">Sin resultados. Revisa cómo se escribe, o prueba con un municipio, un barrio o una dirección con su número (por ejemplo, «Calle Mayor 5, Soria»).</li>`);
   sug.innerHTML = filas.join("");
   sug.hidden = false; inp.setAttribute("aria-expanded", "true");
   sug.querySelectorAll("li[id]").forEach((li) => (li.onpointerdown = (e) => { e.preventDefault(); elegir(Number(li.id.slice(2))); }));
@@ -849,8 +856,13 @@ inp.addEventListener("input", () => {
       const r = await fetch(`https://www.cartociudad.es/geocoder/api/geocoder/candidates?limit=5&q=${encodeURIComponent(q)}`);
       const l = r.ok ? await r.json() : [];
       if (n !== pedidoDir) return;
-      direcciones = (Array.isArray(l) ? l : []).filter((c) => c.lat != null && c.lng != null && c.countryCode === "011")
-        .map((c) => ({ dir: true, lat: c.lat, lng: c.lng, t: c.address || q, sub: [c.postalCode, c.muni !== c.poblacion ? c.poblacion : "", c.muni, c.province].filter(Boolean).join(", ") }));
+      // las calles sin número llegan sin coordenadas (lat 0): se piden al elegirlas. Primero las de la provincia que se mira
+      const pp = provDe(E.z);
+      direcciones = (Array.isArray(l) ? l : []).filter((c) => c.countryCode === "011" && (c.lat || c.id))
+        .map((c, i) => ({ dir: true, lat: c.lat || null, lng: c.lng || null, cid: c.id, tipo: c.type, via: c.tip_via, t: c.address || q,
+          sub: [c.postalCode, c.muni !== c.poblacion ? c.poblacion : "", c.muni, c.province].filter(Boolean).join(", ") + (c.lat ? "" : ". Calle entera: añade el número para tu portal"),
+          orden: (pp && c.provinceCode === pp ? 0 : 10) + i }))
+        .sort((a, b) => a.orden - b.orden);
     } catch (e) { if (n !== pedidoDir) return; direcciones = []; }
     buscandoDir = false; pintarSugerencias();
   }, 320);
@@ -870,7 +882,7 @@ inp.addEventListener("blur", () => setTimeout(() => { sug.hidden = true; inp.set
 function elegir(i) {
   const o = opciones[i]; if (!o) return;
   sug.hidden = true; inp.value = ""; inp.blur(); inp.setAttribute("aria-expanded", "false"); direcciones = [];
-  if (o.dir) irAPunto(o.lat, o.lng, o.t); else abrir(o.id);
+  if (o.dir && o.lat) irAPunto(o.lat, o.lng, o.t); else if (o.dir) irACalle(o); else abrir(o.id);
 }
 addEventListener("keydown", (e) => {
   if (e.key === "/" && document.activeElement !== inp && !/input|select|textarea/i.test(document.activeElement?.tagName)) { e.preventDefault(); inp.focus(); }
@@ -880,20 +892,47 @@ addEventListener("keydown", (e) => {
 // ── mi sección (la posición no sale del navegador) ──────────────────────────────────────────────────────────────────
 /** Abre la sección donde cae un punto (tu ubicación o una dirección) y lo marca en el mapa. */
 let puntoZona = null;
-async function irAPunto(lat, lon, que) {
+async function irAPunto(lat, lon, que, callado = false) {
   const [wx, wy] = lectorAMundo(lat, lon);
   const dentro = (f) => wx >= f.bb[0] && wx <= f.bb[2] && wy >= f.bb[1] && wy <= f.bb[3] && hitCtx.isPointInPath(f.path, wx, wy);
   // por la geometría municipal si ya está (más fina que la provincial, simplificada a 1 km), si no por la provincial
   let prov = D.geo.pr.find(dentro);
   if (!prov) { const m = D.geo.mu.find(dentro); if (m) prov = { id: "pr:" + m.id.slice(3, 5) }; }
-  if (!prov) return avisar(que ? `${que} no está en ningún municipio del mapa` : "Tu ubicación no está en España", 4500);
+  if (!prov) return callado ? null : avisar(que ? `${que} no está en ningún municipio del mapa` : "Tu ubicación no está en España", 4500);
   const pp = prov.id.slice(3);
   pedirProvincia(pp); await D.cargas[pp];
   const s = D.prov[pp].sec.find(dentro);
-  if (!s) return avisar(que ? `No se encontró la sección de ${que}` : "No se encontró tu sección", 4500);
+  if (!s) return callado ? null : avisar(que ? `No se encontró la sección de ${que}` : "No se encontró tu sección", 4500);
   puntoZona = s.id; M.marcas({ punto: [wx, wy] });
   await abrir(s.id);
+  if (callado) return s;
   avisar(que ? `${que}: sección ${s.id.slice(10)} del distrito ${s.id.slice(8, 10)}` : `Estás en la sección ${s.id.slice(10)} del distrito ${s.id.slice(8, 10)}`, 4500);
+}
+/** Calle sin número: CartoCiudad da su trazado. Se abre la sección del punto medio y se dice cuántas cruza. */
+async function irACalle(o) {
+  avisar(`Buscando ${o.t}…`);
+  try {
+    const u = `https://www.cartociudad.es/geocoder/api/geocoder/find?q=${encodeURIComponent(o.t)}&type=${encodeURIComponent(o.tipo || "callejero")}&tip_via=${encodeURIComponent(o.via || "")}&id=${encodeURIComponent(o.cid)}`;
+    const c = await (await fetch(u)).json();
+    const pts = [...String(c.geom || "").matchAll(/(-?\d+\.\d+) (-?\d+\.\d+)/g)].map((m) => [Number(m[2]), Number(m[1])]);
+    if (!c.lat && !pts.length) return avisar(`No se encontró dónde está ${o.t}. Prueba con el número del portal.`, 5000);
+    const [lat, lon] = c.lat ? [c.lat, c.lng] : pts[Math.floor(pts.length / 2)];
+    const s = await irAPunto(lat, lon, null, true);
+    if (!s) return avisar(`${o.t} no está en ningún municipio del mapa`, 4500);
+    // secciones que cruza la calle (por sus vértices y puntos intermedios)
+    const P = D.prov[s.id.slice(3, 5)], vistas = new Set();
+    for (let i = 0; i < pts.length; i++) {
+      const [a, b] = [pts[i], pts[i + 1] || pts[i]];
+      for (let k = 0; k < 4; k++) {
+        const [wx, wy] = lectorAMundo(a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4);
+        const sx = P.sec.find((f) => wx >= f.bb[0] && wx <= f.bb[2] && wy >= f.bb[1] && wy <= f.bb[3] && hitCtx.isPointInPath(f.path, wx, wy));
+        if (sx) vistas.add(sx.id);
+      }
+    }
+    const n = vistas.size;
+    avisar(n > 1 ? `${o.t} pasa por ${n} secciones. Ves la del centro de la calle (la ${s.id.slice(10)}); añade el número para la de tu portal.`
+      : `${o.t}: sección ${s.id.slice(10)} del distrito ${s.id.slice(8, 10)}`, 6500);
+  } catch (e) { avisar("No se pudo consultar el callejero de CartoCiudad. Prueba de nuevo en un momento.", 5000); }
 }
 $("#ubicar").onclick = () => {
   if (!navigator.geolocation) return avisar("Este navegador no da la ubicación. Escribe tu calle y número en el buscador.", 5000);
@@ -906,7 +945,9 @@ const hitCtx = document.createElement("canvas").getContext("2d");
 
 // ── avisos y anuncios ──────────────────────────────────────────────────────────────────────────────────────────────
 let avisoT = 0;
-export function avisar(t, ms = 2200) { const a = $("#aviso"); a.textContent = t; a.hidden = false; clearTimeout(avisoT); avisoT = setTimeout(() => (a.hidden = true), Math.max(ms, 1500 + t.length * 45)); }
+let avisoDesde = 0;
+function cerrarAviso() { if (performance.now() - avisoDesde > 400) { clearTimeout(avisoT); $("#aviso").hidden = true; } }
+export function avisar(t, ms = 2200) { const a = $("#aviso"); a.textContent = t; a.hidden = false; avisoDesde = performance.now(); clearTimeout(avisoT); avisoT = setTimeout(() => (a.hidden = true), Math.max(ms, 1500 + t.length * 45)); }
 function anunciar(t) { $("#vivo").textContent = t; }
 
 // ── hoja deslizable (móvil) ─────────────────────────────────────────────────────────────────────────────────────────
@@ -996,7 +1037,7 @@ async function iniciar() {
     const pp = e.detail;
     if (provDe(E.z) === pp || M.V.s > S_MUN) { refrescarEscena({ forzar: true }); if (provDe(E.z) === pp) pintarTodo(); }
   });
-  addEventListener("hashchange", () => { const antes = { ...E }; leerURL(); if (E.z !== antes.z) abrir(E.z); else if (JSON.stringify(antes) !== JSON.stringify(E)) { validar(); refrescarEscena({ animarColor: true }); pintarTodo(); } });
+  addEventListener("hashchange", () => { const antes = { ...E }; leerURL(); validar(); if (!zona(E.z)) E.z = antes.z; if (E.z !== antes.z) abrir(E.z); else if (JSON.stringify(antes) !== JSON.stringify(E)) { validar(); refrescarEscena({ animarColor: true }); pintarTodo(); } });
   addEventListener("resize", debounce(() => { pintarTodo(); leyenda(); segmentos(); }, 200));
   document.documentElement.dataset.listo = "1";
 }
