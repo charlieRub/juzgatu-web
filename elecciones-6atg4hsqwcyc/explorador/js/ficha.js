@@ -175,8 +175,9 @@ function lineaGana(z) {
   let t = empate ? `Empate entre ${artFam(g.id)} y ${artFam(g.segundo)}, con el ${pct(cuota(r, g.id))} de los votos válidos cada uno`
     : `Ganó ${artFam(g.id)}, con el ${pct(cuota(r, g.id))} de los votos válidos`;
   if (ra && !empate) {
-    const d = cuota(r, g.id) - cuota(ra, g.id);
-    t += ` (${pts(d)} puntos frente a ${ant.corto})`;
+    // si no se presentó en la anterior, no hay cambio que dar (su 0 % no es un punto de partida)
+    if (new Set(presentes(ant.id)).has(g.id)) t += ` (${pts(cuota(r, g.id) - cuota(ra, g.id))} puntos frente a ${ant.corto})`;
+    else t += `, candidatura que no se presentó en ${ant.corto}`;
     if (ga && ga.id !== g.id) t += `. En ${ant.corto} ganó ${artFam(ga.id)}`;
   }
   return `<p class="gana" style="--c:${colorFam(empate ? "OTROS" : g.id)}"><i aria-hidden="true"></i><span>${esc(t)}.</span>${el?.provisional ? "" : ""}</p>`;
@@ -329,8 +330,8 @@ function panelResultado(z) {
     out += `<section class="bloque"><h2>Frente a ${esc(cortoEl(E.desde))}</h2><p class="que">En puntos y en votos: con más o menos gente votando, una candidatura puede bajar en porcentaje y subir en votos.</p>
       <div class="lista">${fams.map((f) => {
         const comp = pres.has(f) && presB.has(f), d = comp ? cuota(r, f) - cuota(a, f) : null, dv = (r.v[f] || 0) - (a.v[f] || 0);
-        return `<div class="lfila" style="--c:${colorFam(f)}"><span class="nom"><b>${esc(nombreFam(f))}</b><small>${pct(cuota(a, f))} → ${pct(cuota(r, f))}</small></span>
-          <span class="nota">${comp ? `${dv >= 0 ? "+" : "−"}${miles(Math.abs(dv))} votos` : "No se presentó en una de las dos"}</span><span class="v">${comp ? pts(d) : "–"}</span></div>`;
+        return `<div class="lfila" style="--c:${colorFam(f)}"><span class="nom"><b>${esc(nombreFam(f))}</b><small>${pres.has(f) ? pct(cuota(a, f)) : "No se presentó"} → ${presB.has(f) ? pct(cuota(r, f)) : "No se presentó"}</small></span>
+          <span class="nota">${comp ? `${dv >= 0 ? "+" : "−"}${miles(Math.abs(dv))} votos` : "Sin comparación"}</span><span class="v">${comp ? pts(d) : "–"}</span></div>`;
       }).join("")}</div><p class="nota">${z.nivel === "se" ? " Misma sección por código: sus límites pudieron cambiar." : ""}</p></section>`;
   }
   return out + disponibles(z);

@@ -1086,3 +1086,20 @@ tr.sel th, tr.sel td { background: color-mix(in srgb, var(--sepia) 10%, var(--pa
 }
 .dlg-imagen .dlg-op { display: inline-flex; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 14px; cursor: pointer; }
 .dlg-imagen .dlg-op input { width: 16px; height: 16px; accent-color: var(--tinta); }
+/* quién gana: cada fuerza con sus cuatro intensidades, y una nota que dice qué significan */
+.leyenda[data-capa="gana"] .gan .tramos { display: inline-flex; width: 52px; gap: 1px; }
+.leyenda[data-capa="gana"] .gan .tramos b { height: 10px; flex: 1; border-radius: 0; }
+.leyenda[data-capa="gana"] .gan .tramos b:first-child { border-radius: 3px 0 0 3px; }
+.leyenda[data-capa="gana"] .gan .tramos b:last-child { border-radius: 0 3px 3px 0; }
+.rampa-nota { margin: 2px 0 0; font-size: 12px; color: var(--tinta-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.rampa-nota span { padding: 0 6px; border-radius: 4px; background: var(--suave); font-variant-numeric: tabular-nums; }
+.rampa-nota span:nth-child(2) { background: color-mix(in srgb, var(--tinta) 14%, var(--papel)); }
+.rampa-nota span:nth-child(3) { background: color-mix(in srgb, var(--tinta) 30%, var(--papel)); }
+.rampa-nota span:nth-child(4) { background: color-mix(in srgb, var(--tinta) 62%, var(--papel)); color: var(--papel); }
+.voto-tramo + .escala-voto { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 2px; }
+.voto-tramo + .escala-voto .que { margin: 0; }
+@media (min-width: 821px) { .leyenda:has(.voto-tramo) { max-height: 260px; } }
+.vt-clave { margin: 0 0 2px; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11.5px; color: var(--tinta-2); }
+.vt-clave span { display: inline-flex; align-items: center; gap: 5px; }
+.vt-clave i { width: 9px; height: 9px; border-radius: 2px; }
+.voto-tramo + .escala-voto .leyenda-voto { justify-content: flex-start; }

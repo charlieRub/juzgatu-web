@@ -37,26 +37,27 @@ function leyenda(c, L, x, y, w, col) {
   if (!L) return 0;
   let yy = y;
   c.font = F(650, 15); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText(lineas(c, L.titulo, w, 1)[0], x, yy + 14); yy += 26;
-  if (L.tipo === "gana") {
-    let xx = x;
-    for (const p of L.filas.slice(0, 8)) {
-      c.font = F(560, 15); const t = p.nombre, tw = c.measureText(t).width; c.font = F(500, 13, true); const nw = c.measureText(p.n).width;
-      const ww = 18 + tw + 8 + nw + 20; if (xx + ww > x + w) { xx = x; yy += 26; }
-      c.fillStyle = p.color; redondo(c, xx, yy + 3, 12, 12, 3); c.fill();
-      c.font = F(560, 15); c.fillStyle = col.tinta; c.fillText(t, xx + 18, yy + 14);
-      c.font = F(500, 13, true); c.fillStyle = col.tinta2; c.fillText(p.n, xx + 18 + tw + 8, yy + 14); xx += ww;
+  if (L.tipo === "gana" && L.filas[0]?.pasos) {
+    // una fila por fuerza: su color, cuántas zonas gana y, a la derecha, sus cuatro intensidades (lo que se ve en el mapa)
+    const filas = L.filas.slice(0, 5), resto = L.filas.slice(5).reduce((a, p) => a + Number(String(p.n).replace(/\./g, "")), 0);
+    const sw = L.plano ? 0 : Math.min(64, (w - 230) / 4), x0 = x + w - (L.plano ? 0 : 4 * sw + 6), rh = 30;
+    c.font = F(500, 15); c.textAlign = "left";
+    if (!L.plano) {
+      c.font = F(500, 13); c.fillStyle = col.tinta2; c.fillText("Zonas que gana", x + 24, yy + 12); c.textAlign = "center";
+      L.pasosEt.forEach((et, k) => c.fillText(et, x0 + k * (sw + 2) + sw / 2, yy + 12));
+      c.textAlign = "left";
+      yy += 20;
     }
-    yy += 30;
-    if (L.rampa) {
-      c.font = F(500, 13, true); c.fillStyle = col.tinta2; c.fillText(L.rampa.titulo, x, yy + 13);
-      let xx2 = x + c.measureText(L.rampa.titulo).width + 14;
-      L.rampa.pasos.forEach((paso) => {
-        paso.colores.forEach((cc, j) => { c.fillStyle = cc; c.fillRect(xx2 + j * 9, yy + 2, 8, 14); });
-        const bw = paso.colores.length * 9; c.font = F(500, 13, true); c.fillStyle = col.tinta2; c.fillText(paso.et, xx2 + bw + 6, yy + 13);
-        xx2 += bw + 6 + c.measureText(paso.et).width + 16;
-      });
-      yy += 26;
+    for (const p of filas) {
+      c.fillStyle = p.color; redondo(c, x, yy + 8, 14, 14, 3); c.fill();
+      c.font = F(600, 16); c.fillStyle = col.tinta; c.fillText(p.nombre, x + 24, yy + 21);
+      const nw = c.measureText(p.nombre).width; c.font = F(500, 15); c.fillStyle = col.tinta2; c.fillText(p.n, x + 24 + nw + 10, yy + 21);
+      if (!L.plano) p.pasos.forEach((cc, k) => { c.fillStyle = cc; redondo(c, x0 + k * (sw + 2), yy + 6, sw, 18, k === 0 ? [4, 0, 0, 4] : k === 3 ? [0, 4, 4, 0] : 0); c.fill(); });
+      yy += rh;
     }
+    if (resto) { c.font = F(500, 14); c.fillStyle = col.tinta2; c.fillText(`Otras: ${resto.toLocaleString("es-ES")}`, x + 24, yy + 16); yy += 24; }
+    yy += 6;
+    L = { ...L, nota: L.plano ? L.nota : (L.notaInt || "") + (L.nota.includes("círculo") ? L.nota.slice(L.nota.indexOf(" Cada")) : "") };
   } else if (L.tipo === "tramos") {
     const n = L.tramos.length, cw = Math.min(150, (w - (n - 1) * 4) / n);
     L.tramos.forEach((t, i) => {
@@ -109,7 +110,7 @@ function leyenda(c, L, x, y, w, col) {
     }
     yy += 6;
   }
-  if (L.nota) { yy += texto(c, L.nota, x, yy + 12, { font: F(400, 12), color: col.tinta2, ancho: w, alto: 16, max: 3 }); }
+  if (L.nota) { yy += texto(c, L.nota, x, yy + 13, { font: F(400, 13), color: col.tinta2, ancho: w, alto: 18, max: 3 }); }
   return yy - y;
 }
 
@@ -138,27 +139,45 @@ function resultado(c, d, x, y, w, col, nFichas = 4) {
 /** Con superposición: una fila por tramo del dato, con la barra del voto sumado en sus zonas y quién saca más. */
 function porTramos(c, d, x, y, w, col) {
   const T = d.tramosVoto; let yy = y;
-  c.font = F(650, 15); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText(lineas(c, T.titulo, w, 1)[0], x, yy + 14); yy += 26;
-  // la clave de colores de las barras
+  // el dato (lo que pinta el mapa) y, en una línea, cómo leer color y barras: es a la vez la leyenda
+  c.textAlign = "left"; c.font = F(680, 17); c.fillStyle = col.tinta; c.fillText(lineas(c, T.dato, w, 1)[0], x, yy + 16); yy += 26;
+  yy += texto(c, T.sub, x, yy + 13, { font: F(400, 14), color: col.tinta2, ancho: w, alto: 19, max: 2 }) + 10;
+  // la clave de las barras
   let xx = x;
-  for (const k of T.claves) { c.font = F(500, 13); const tw = c.measureText(k.nombre).width; if (xx + tw + 26 > x + w) { xx = x; yy += 20; }
-    c.fillStyle = k.color; redondo(c, xx, yy + 3, 10, 10, 2); c.fill(); c.fillStyle = col.tinta2; c.fillText(k.nombre, xx + 15, yy + 12); xx += tw + 32; }
-  yy += 26;
-  const et = 118, der = 100, bw = w - et - der - 20, h = 12;
+  for (const k of T.claves) { c.font = F(500, 14); const tw = c.measureText(k.nombre).width; if (xx + tw + 26 > x + w) { xx = x; yy += 22; }
+    c.fillStyle = k.color; redondo(c, xx, yy + 3, 12, 12, 3); c.fill(); c.fillStyle = col.tinta; c.fillText(k.nombre, xx + 17, yy + 14); xx += tw + 32; }
+  yy += 28;
+  const et = 142, der = 112, bw = w - et - der - 14, h = 14, rh = 30;
   for (const f of T.filas) {
-    if (f.foco) { c.strokeStyle = col.tinta; c.lineWidth = 1.5; redondo(c, x - 6, yy - 4, w + 12, 26, 6); c.stroke(); }
-    c.fillStyle = f.muestra; redondo(c, x, yy + 3, 14, 12, 2); c.fill(); c.strokeStyle = col.linea; c.lineWidth = 1; c.stroke();
-    c.font = F(500, 13); c.fillStyle = col.tinta2; c.textAlign = "left"; c.fillText(lineas(c, f.et, et - 22, 1)[0], x + 20, yy + 14);
-    const bx = x + et; c.save(); redondo(c, bx, yy + 3, bw, h, h / 2); c.clip(); c.fillStyle = col.suave; c.fillRect(bx, yy + 3, bw, h);
-    let px = bx; for (const p of f.partes) { const pw = bw * p.p / 100; c.fillStyle = p.color; c.fillRect(px, yy + 3, pw, h); c.fillStyle = col.papel; c.fillRect(px + pw - 1.2, yy + 3, 1.2, h); px += pw; }
+    if (f.foco) { c.fillStyle = col.suave; redondo(c, x - 8, yy - 3, w + 16, rh - 2, 8); c.fill(); }
+    const ms = f.muestras || [f.muestra], mw = ms.length > 1 ? 9 : 24;
+    ms.forEach((m, k) => { c.fillStyle = m; redondo(c, x + k * (mw + 1), yy + 4, mw, 18, ms.length > 1 ? 2 : 4); c.fill(); });
+    c.font = F(f.foco ? 650 : 500, 15); c.fillStyle = col.tinta; c.textAlign = "left";
+    c.fillText(lineas(c, f.et, et - 36, 1)[0], x + 34, yy + 18);
+    const bx = x + et; c.save(); redondo(c, bx, yy + 6, bw, h, 3); c.clip(); c.fillStyle = col.suave; c.fillRect(bx, yy + 6, bw, h);
+    let px = bx; for (const p of f.partes) { const pw = bw * p.p / 100; c.fillStyle = p.color; c.fillRect(px, yy + 6, pw, h); c.fillStyle = col.papel; c.fillRect(px + pw - 2, yy + 6, 2, h); px += pw; }
     c.restore();
-    const lx = bx + bw + 14; c.fillStyle = f.lider.color; c.beginPath(); c.arc(lx + 4, yy + 9, 4, 0, 6.3); c.fill();
-    c.font = F(500, 13); c.fillStyle = col.tinta; const nt = `${f.lider.nombre} `; c.fillText(nt, lx + 13, yy + 14);
-    c.font = F(720, 13); c.fillText(f.lider.pct, lx + 13 + c.measureText(nt).width + 0, yy + 14);
+    const lx = bx + bw + 14; c.fillStyle = f.lider.color; redondo(c, lx, yy + 7, 12, 12, 3); c.fill();
+    c.font = F(500, 15); c.fillStyle = col.tinta; const nt = `${f.lider.nombre} `; c.fillText(nt, lx + 18, yy + 18);
+    c.font = F(720, 15); c.fillText(f.lider.pct, lx + 18 + c.measureText(nt).width, yy + 18);
+    yy += rh;
+  }
+  if (T.simbolos?.length) {
+    yy += 4; let sx0 = x; c.font = F(500, 14); c.fillStyle = col.tinta2; c.fillText("Símbolo de quien gana:", x, yy + 14); sx0 += c.measureText("Símbolo de quien gana:").width + 14;
+    for (const p of T.simbolos) {
+      c.font = F(560, 14); const tw = c.measureText(p.nombre).width; if (sx0 + tw + 30 > x + w) { sx0 = x; yy += 22; }
+      const sx = sx0 + 6, sy = yy + 9, r = 6; c.beginPath();
+      if (p.forma === "cuadrado") c.rect(sx - r, sy - r, 2 * r, 2 * r);
+      else if (p.forma === "triangulo") { c.moveTo(sx, sy - r * 1.25); c.lineTo(sx - r, sy + r * 0.8); c.lineTo(sx + r, sy + r * 0.8); c.closePath(); }
+      else if (p.forma === "rombo") { c.moveTo(sx, sy - r * 1.25); c.lineTo(sx - r, sy); c.lineTo(sx, sy + r * 1.25); c.lineTo(sx + r, sy); c.closePath(); }
+      else c.arc(sx, sy, r, 0, 6.2832);
+      c.fillStyle = p.color; c.fill(); c.strokeStyle = "#15191e"; c.lineWidth = 1.2; c.stroke();
+      c.fillStyle = col.tinta; c.fillText(p.nombre, sx0 + 18, yy + 14); sx0 += tw + 34;
+    }
     yy += 26;
   }
-  yy += texto(c, "Votos válidos sumados de las zonas de cada tramo. Son zonas, no personas.", x, yy + 12, { font: F(400, 12), color: col.tinta2, ancho: w, alto: 16, max: 2 });
-  return yy + 8 - y;
+  yy += texto(c, `${T.nota ? T.nota + " " : ""}Son zonas, no personas.`, x, yy + 14, { font: F(400, 13), color: col.tinta2, ancho: w, alto: 18, max: 3 });
+  return yy + 4 - y;
 }
 
 /** Las cifras clave en una línea discreta: «Participación 82,0 %   Votantes 1.988.478   Censo 2.424.214». */
@@ -219,19 +238,25 @@ export async function componer(formato, d, col, pintarMapa) {
   if (formato === "horizontal") {
     const izq = 540, mx = M + izq + 56, mw = W - mx - M, abajo = H - M - PIE;
     let y = M; y += cabecera(c, d, M, y, izq, col, 46) + 18;
-    y += (d.tramosVoto ? porTramos(c, d, M, y, izq, col) : resultado(c, d, M, y, izq, col, 4)) + 10;
-    cifrasLinea(c, d, M, y, izq, col);
-    const hl = medir((cc) => leyenda(cc, d.leyenda, 0, 0, izq, col));
-    leyenda(c, d.leyenda, M, abajo - hl, izq, col);
+    if (d.tramosVoto) {
+      cifrasLinea(c, d, M, y, izq, col);
+      const ht = medir((cc) => porTramos(cc, d, 0, 0, izq, col)); porTramos(c, d, M, abajo - ht, izq, col);
+    } else {
+      y += resultado(c, d, M, y, izq, col, 4) + 10;
+      cifrasLinea(c, d, M, y, izq, col);
+      const hl = medir((cc) => leyenda(cc, d.leyenda, 0, 0, izq, col));
+      leyenda(c, d.leyenda, M, abajo - hl, izq, col);
+    }
     await ponerMapa(mx, M, mw, abajo - M);
     pie(c, d, M, H - M - 16, W - 2 * M, col);
   } else {
     const ancho = W - 2 * M;
     let y = M; y += cabecera(c, d, M, y, ancho, col, 46) + 8;
-    const hl = medir((cc) => leyenda(cc, d.leyenda, 0, 0, ancho, col)), hr = medir((cc) => (d.tramosVoto ? porTramos(cc, d, 0, 0, ancho, col) : resultado(cc, d, 0, 0, ancho, col, 4)) + cifrasLinea(cc, d, 0, 0, ancho, col));
+    const L = d.tramosVoto ? null : d.leyenda;
+    const hl = L ? medir((cc) => leyenda(cc, L, 0, 0, ancho, col)) : 0, hr = medir((cc) => (d.tramosVoto ? porTramos(cc, d, 0, 0, ancho, col) : resultado(cc, d, 0, 0, ancho, col, 4)) + cifrasLinea(cc, d, 0, 0, ancho, col));
     const fin = H - M - PIE, mh = Math.max(300, fin - y - hl - hr - 52);
     await ponerMapa(M, y, ancho, mh); y += mh + 22;
-    y += leyenda(c, d.leyenda, M, y, ancho, col) + 22;
+    if (L) y += leyenda(c, L, M, y, ancho, col) + 22;
     y += (d.tramosVoto ? porTramos(c, d, M, y, ancho, col) : resultado(c, d, M, y, ancho, col, 4)) + 4;
     cifrasLinea(c, d, M, y, ancho, col);
     pie(c, d, M, H - M - 16, ancho, col);

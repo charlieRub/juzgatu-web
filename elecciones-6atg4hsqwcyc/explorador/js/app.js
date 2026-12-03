@@ -51,7 +51,9 @@ const colP = (id) => T.p[id] || T.p.OTROS;
  *  tramo, más hondo que el color de marca, así el tramo más alto se distingue del anterior sin perder el tono. */
 export function tono(col, t) {
   const pleno = 0.8;
-  if (t <= pleno) return mezcla(T.papel, col, 0.08 + 0.92 * t / pleno);
+  // en oscuro el tramo más bajo arranca más lejos del fondo: si no, se funde con él
+  const base = T.oscuro ? 0.24 : 0.08;
+  if (t <= pleno) return mezcla(T.papel, col, base + (1 - base) * t / pleno);
   const hondo = T.oscuro ? mezcla(col, [255, 255, 255], 0.4) : mezcla(col, [8, 12, 32], 0.28);
   return mezcla(col, hondo, (t - pleno) / (1 - pleno));
 }
@@ -713,10 +715,10 @@ function leyenda() {
       if (g) cuenta[g.id] = (cuenta[g.id] || 0) + 1;
     }
     const filas = Object.entries(cuenta).sort((a, b) => b[1] - a[1]).map(([p, n]) =>
-      `<button type="button" class="gan" data-v="${p}" aria-pressed="${E.solo === p}" style="--c:${css(tono(colP(p), 0.88))}"><span class="n"><i></i>${esc(nombreFam(p))}</span><span class="t">${miles(n)}</span></button>`).join("");
+      `<button type="button" class="gan" data-v="${p}" aria-pressed="${E.solo === p}" style="--c:${css(tono(colP(p), 0.88))}"><span class="n"><i></i>${esc(nombreFam(p))}</span><span class="t">${miles(n)}</span>${E.intensidad === "plano" ? "" : `<span class="tramos" aria-hidden="true">${INT_GANA.map((t) => `<b style="background:${css(tono(colP(p), t))}"></b>`).join("")}</span>`}</button>`).join("");
     const top = Object.entries(cuenta).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([p]) => p);
-    const rampa = E.intensidad === "plano" ? "" : `<div class="rampa-gana" aria-label="Intensidad según el porcentaje del ganador"><span>Su %</span>${["< 30", "30 a 40", "40 a 50", "50 o más"].map((et, i) =>
-      `<span class="paso"><span class="tiras">${top.map((p) => `<i style="background:${css(tono(colP(p), INT_GANA[i]))}"></i>`).join("")}</span>${et}</span>`).join("")}</div>`;
+    // cada fuerza lleva sus cuatro intensidades: de pálido (< 30 % de los votos) a hondo (50 % o más)
+    const rampa = E.intensidad === "plano" ? "" : `<p class="rampa-nota">Cuanto más ${T.oscuro ? "claro" : "intenso"}, más votos saca la primera fuerza: <span>&lt; 30 %</span><span>30 a 40</span><span>40 a 50</span><span>≥ 50 %</span></p>`;
     cuerpo = `<div class="leyenda-partidos" role="group" aria-label="Mostrar primera fuerza">${filas}</div>${rampa}
       <p class="que">Cada color indica la primera fuerza. Las cifras cuentan las zonas ${E.z === "es" ? "de España" : `de ${esc(nombreMapa(zona(nivelDe(E.z) === "ca" || nivelDe(E.z) === "pr" ? E.z : munDe(E.z))?.nombre || ""))}`}. ${Object.values(cuenta).reduce((a, n) => a + n, 0) < U.length ? '<span class="muestra-sin-dato"><i></i> Sin primera fuerza identificable</span>' : ""}</p>`;
   } else if (E.capa === "barrio") {
@@ -744,9 +746,10 @@ function leyenda() {
     }
     if (E.superponer === "1") {
       const ids = [...new Set(U.map(u => primeraFuerza(res(zona(u.id), E.el))?.id).filter(Boolean))];
-      cuerpo += `<div class="escala-voto"><p class="que"><strong>Primera fuerza:</strong> símbolos en las zonas con espacio suficiente</p>
+      // las filas de voto ya son la clave de los tramos (su muestra es el color del mapa): no se repite la lista
+      const simb = `<div class="escala-voto"><p class="que"><strong>Símbolo de quien gana</strong> (en las zonas con sitio):</p>
         <div class="leyenda-voto">${ids.map(id => `<span><i data-forma="${formaVoto(id)}" style="--partido:${css(colP(id))}"></i>${esc(nombreFam(id))}</span>`).join("")}</div></div>`;
-      if (hayDatos) cuerpo += filasVotoTramo(U, rangoDe, v);
+      cuerpo = hayDatos ? filasVotoTramo(U, rangoDe, v) + simb : cuerpo + simb;
     }
   } else {
     const fmt = E.capa === "cambio" ? pts : (v) => pctEnt(v);
@@ -1118,8 +1121,9 @@ function filasVotoTramo(U, rangoDe, v) {
       <span class="vt-barra">${partes.map((q) => `<i style="width:${q.p.toFixed(2)}%;background:${css(colP(q.id))}"></i>`).join("")}<i style="width:${resto.toFixed(2)}%" class="vt-resto"></i></span>
       <span class="vt-gana" style="--c:${css(colP(g))}"><i></i>${esc(nombreFam(g))} <b>${pctEnt(100 * t.v[g] / t.val)}</b></span></button></li>`;
   }).join("");
-  return `<div class="voto-tramo"><p class="vt-tit">Cómo votan las zonas según ${esc(temaDe(E.variable))}</p><ol>${filas}</ol>
-    <p class="que">Votos válidos sumados de las zonas a la vista en cada tramo de ${esc(v.n.toLowerCase())}. Son zonas, no personas. Toca un tramo para ver solo sus zonas.</p></div>`;
+  const clave = `<p class="vt-clave">${top.map((id) => `<span><i style="background:${css(colP(id))}"></i>${esc(nombreFam(id))}</span>`).join("")}</p>`;
+  return `<div class="voto-tramo"><p class="vt-tit">Cómo votan las zonas según ${esc(temaDe(E.variable))}</p>${clave}<ol>${filas}</ol>
+    <p class="que">Votos válidos sumados de las zonas de ${esc(nombreMapa(zona(E.z)?.nombre || "") || "España")} en cada tramo de ${esc(v.n.toLowerCase())}. Son zonas, no personas: no dice cómo vota cada grupo. Toca un tramo para verlo en el mapa.</p></div>`;
 }
 /** El voto sumado en las zonas de cada tramo del dato del barrio: lo que votaron, en conjunto, las zonas con menos
  *  renta, con más extranjeros… (son zonas, no personas). Devuelve, por tramo, los votos de cada fuerza y los válidos. */
@@ -1148,7 +1152,9 @@ function leyendaImagen() {
     const orden = Object.entries(cuenta).sort((a, b) => b[1] - a[1]), top = orden.slice(0, 4).map(([p]) => p);
     const donde = E.z === "es" ? "" : ` de ${nombreMapa(zona(nivelDe(E.z) === "se" || nivelDe(E.z) === "di" ? munDe(E.z) : E.z)?.nombre || "")}`;
     return { tipo: "gana", titulo: `Más votada en cada una de las ${miles(U.length)} ${unidad}${donde}`,
-      filas: orden.map(([p, n]) => ({ nombre: nombreFam(p), color: css(colP(p)), n: miles(n) })),
+      filas: orden.map(([p, n]) => ({ nombre: nombreFam(p), color: css(colP(p)), n: miles(n), pasos: INT_GANA.map((t) => css(tono(colP(p), t))) })),
+      unidad, pasosEt: ["< 30 %", "30 a 40", "40 a 50", "≥ 50 %"], plano: E.intensidad === "plano",
+      notaInt: `Arriba, el porcentaje de la más votada: cuanto más ${T.oscuro ? "claro" : "intenso"}, más alto.`,
       rampa: E.intensidad === "plano" ? null : { titulo: "Su %", pasos: ["< 30", "30 a 40", "40 a 50", "50 o más"].map((et, i) => ({ et, colores: top.map((p) => css(tono(colP(p), INT_GANA[i]))) })) },
       nota: `Más intenso cuanto mayor es el porcentaje de la más votada.${votantes}` };
   }
@@ -1253,8 +1259,14 @@ function datosImagen() {
   let tramosVoto = null;
   if (E.capa === "barrio" && E.superponer && rg) {
     const VT = votoPorTramo(U), top = (() => { const s = {}; for (const t of VT) for (const id of t.orden.slice(0, 4)) s[id] = (s[id] || 0) + t.v[id]; return Object.keys(s).sort((a, b) => s[b] - s[a]).slice(0, 5); })();
-    tramosVoto = { titulo: `Cómo votan las zonas según ${temaDe(E.variable)}`, claves: top.map((id) => ({ nombre: nombreFam(id), color: css(colP(id)) })),
-      filas: VT.map((t, i) => t.val ? { et: rg[i], muestra: css(E.superponer === "tono" ? tono(T.gris, INT_DATO[i]) : PAL[i]), foco: E.superponer === "foco" && focoDe() === i,
+    const vv = VARIABLES[E.variable];
+    tramosVoto = { dato: `${vv.n} (${vv.anio})`, modo: E.superponer, simbolos: L?.simbolos || null, nota: (L?.nota || "").replace(/^Cifras: zonas que gana cada fuerza\. |^Zonas de ese tramo que gana cada fuerza\. |Los símbolos marcan la primera fuerza\.?/g, "").trim(),
+      sub: E.superponer === "tono" ? `Color: quién gana cada zona, más ${T.oscuro ? "claro" : "intenso"} cuanto más alto el tramo. Barras: voto sumado de las zonas de cada tramo.`
+        : E.superponer === "foco" ? `En el mapa, solo las zonas de ${rg[focoDe()]}, con el color de quien gana. Barras: voto sumado de las zonas de cada tramo.`
+        : E.superponer === "1" ? "Color: el tramo de cada zona. Símbolo: quién gana. Barras: voto sumado de las zonas de cada tramo."
+        : "Color: el tramo de cada zona. Barras: voto sumado de las zonas de cada tramo.",
+      titulo: `Cómo votan las zonas según ${temaDe(E.variable)}`, claves: top.map((id) => ({ nombre: nombreFam(id), color: css(colP(id)) })),
+      filas: VT.map((t, i) => t.val ? { et: rg[i], muestra: css(E.superponer === "tono" ? tono(T.gris, INT_DATO[i]) : PAL[i]), muestras: E.superponer === "tono" && L?.rampa ? L.rampa.pasos[i].colores : [css(PAL[i])], foco: E.superponer === "foco" && focoDe() === i,
         partes: top.map((id) => ({ color: css(colP(id)), p: 100 * (t.v[id] || 0) / t.val })), lider: { nombre: nombreFam(t.orden[0]), color: css(colP(t.orden[0])), pct: pctEnt(100 * t.v[t.orden[0]] / t.val) } } : null).filter(Boolean) };
   }
   const sitio = [titulo, contexto].filter(Boolean).join(", ");
