@@ -12,16 +12,13 @@
   X-Robots-Tag: noindex
 /datos/ayudas-8bdz4t6hbkew.json
   X-Robots-Tag: noindex
-# Elecciones del 29-N: oculta (solo con la URL) hasta anunciarla. Quitar las dos primeras reglas al publicarla.
-/elecciones-6atg4hsqwcyc/*
-  X-Robots-Tag: noindex
+# Elecciones del 29-N (pública desde el 3-dic-2026): la página pide la ubicación desde el mismo origen.
+/elecciones-2026/*
   ! Permissions-Policy
   Permissions-Policy: camera=(), microphone=(), geolocation=(self), payment=(), usb=()
-/datos/elecciones-6atg4hsqwcyc.json
-  X-Robots-Tag: noindex
 # El explorador se abre en un marco de la misma página: se permite enmarcarlo solo desde el mismo origen.
 # (GitHub Pages ignora este fichero y no envía cabeceras de marco: allí el marco funciona sin esta excepción.)
-/elecciones-6atg4hsqwcyc/explorador/*
+/elecciones-2026/explorador/*
   ! X-Frame-Options
   ! Content-Security-Policy
   ! Permissions-Policy

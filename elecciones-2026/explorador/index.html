@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Explorador electoral: resultados por municipio, barrio y sección (2011-2026) | JuzgaTú</title>
+<link rel="canonical" href="https://juzgatu.com/elecciones-2026/explorador/">
+<meta name="description" content="Resultados de las elecciones generales de 2011 a 2026 en cualquier sitio de España, de la comunidad a la sección censal, con el perfil de cada barrio.">
+<script>
+  // Abierto desde la página de la noche electoral (?noche): tema oscuro como ella y modo incrustado
+  if (/[?&]noche\b/.test(location.search)) { document.documentElement.dataset.tema = "oscuro"; document.documentElement.classList.add("incrustado"); }
+  else try { const t = localStorage.getItem("juzgatu-tema"); if (t) document.documentElement.dataset.tema = t; } catch (e) {}
+</script>
+<link rel="preload" href="fuentes/inter.woff2" as="font" type="font/woff2" crossorigin>
+<!-- los dos ficheros del arranque empiezan a bajar con el HTML, sin esperar a que se lean los módulos -->
+<link rel="preload" href="datos/indice.json" as="fetch" crossorigin>
+<link rel="preload" href="datos/geo/espana.topo.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="js/util.js"><link rel="modulepreload" href="js/topo.js"><link rel="modulepreload" href="js/datos.js"><link rel="modulepreload" href="js/mapa.js"><link rel="modulepreload" href="js/piezas.js"><link rel="modulepreload" href="js/graficos.js"><link rel="modulepreload" href="js/ficha.js"><link rel="modulepreload" href="js/analisis.js">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<a class="saltar" href="#ficha">Saltar a la ficha de la zona</a>
+<header class="cab">
+  <a class="marca" href="#" aria-label="JuzgaTú, explorador electoral. Volver a España">
+    <svg viewBox="0 0 11 11" aria-hidden="true"><g fill="currentColor">
+      <circle cx="3.5" cy="1.5" r=".8"/><circle cx="5.5" cy="1.5" r=".8"/><circle cx="7.5" cy="1.5" r=".8"/><circle cx="8.5" cy="3.5" r=".8"/>
+      <circle cx="7.5" cy="5.2" r=".8"/><circle cx="5.5" cy="6.2" r=".8"/><circle cx="5.5" cy="9.5" r=".8"/></g></svg>
+    <span>JuzgaTú <small>Explorador electoral</small></span>
+  </a>
+  <nav class="migas" id="migas" aria-label="Dónde estás"></nav>
+  <div class="buscador" id="buscador">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <input id="buscar" type="search" autocomplete="off" spellcheck="false" placeholder="Municipio, barrio o calle y número"
+      aria-label="Busca un municipio, un distrito o una sección" role="combobox" aria-autocomplete="list" aria-controls="sugerencias" aria-expanded="false">
+    <kbd aria-hidden="true">/</kbd>
+    <ul class="sugerencias" id="sugerencias" role="listbox" aria-label="Sugerencias" hidden></ul>
+  </div>
+  <button class="btn btn-analisis" id="btn-analisis" type="button" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 14h12M4 11V7M8 11V3M12 11V5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span>Análisis</span></button>
+  <button class="tema" id="tema" type="button" aria-label="Cambiar entre modo claro y oscuro">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<main class="app" id="app">
+  <section class="escenario" aria-label="Mapa">
+    <div class="mandos" id="mandos" role="group" aria-label="Qué enseña el mapa">
+      <div class="mando-fila">
+        <span class="mando-et">Elección</span>
+        <fieldset class="elecciones" id="elecciones"><legend>Elección</legend><div class="via" id="via"></div></fieldset>
+      </div>
+      <div class="mando-fila fila-mandos">
+        <div class="mando-grupo">
+          <span class="mando-et">Qué se pinta</span>
+          <div class="seg" id="capa" role="radiogroup" aria-label="Qué se pinta">
+            <button type="button" role="radio" data-v="gana">Quién gana</button>
+            <button type="button" role="radio" data-v="partido">Un partido</button>
+            <button type="button" role="radio" data-v="part">Participación</button>
+            <button type="button" role="radio" data-v="cambio">Cambio</button>
+            <button type="button" role="radio" data-v="barrio">Datos del barrio</button>
+          </div>
+        </div>
+        <div class="mando-grupo mando-grupo-vista">
+          <span class="mando-et">Cada zona es</span>
+          <div class="seg seg-vista" id="vista" role="radiogroup" aria-label="Cada trozo de mapa es">
+            <button type="button" role="radio" data-v="territorio">El territorio</button>
+            <button type="button" role="radio" data-v="votantes">Sus votantes</button>
+          </div>
+        </div>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Partido"></div>
+    </div>
+
+    <div class="lienzo" id="lienzo" tabindex="0" role="application" aria-roledescription="mapa"
+         aria-label="Mapa. Flechas para moverlo, más y menos para acercar, Intro para abrir la zona del centro, Escape para volver.">
+      <canvas id="mapa" aria-hidden="true"></canvas>
+      <div class="punta" id="punta" role="tooltip" hidden></div>
+      <p class="rotulo-vista" id="rotulo-vista" aria-live="polite"></p>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button type="button" id="nombres" aria-label="Mostrar u ocultar los nombres de barrios y municipios" aria-pressed="true" title="Nombres (con ellos ocultos, solo el de la ciudad)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 13L6 3h1l3.5 10M3.8 9.5h5.4M11 8.5h3M11 11.5h3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" id="calles" aria-label="Mostrar u ocultar el callejero del IGN" aria-pressed="true" title="Calles (IGN), al acercarse"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 5h12M2 11h12M5 2v12M11 2v12" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></button>
+        <button type="button" id="nomcalles" aria-label="Mostrar u ocultar los nombres de las calles" aria-pressed="true" title="Nombres de las calles (IGN), de cerca"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1.5" y="3" width="13" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 6.5h7M8 10v4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+        <button type="button" id="portales" aria-label="Mostrar u ocultar los números de portal" aria-pressed="false" title="Números de portal (IGN)" hidden><span aria-hidden="true">Nº</span></button>
+        <button type="button" id="votantes-btn" class="solo-movil" aria-pressed="false" aria-label="Cada zona del tamaño de sus votantes" title="Sus votantes: cada zona, un círculo del tamaño de sus votantes"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="5.5" cy="9.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11.5" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
+        <button type="button" id="mas" aria-label="Acercar">+</button>
+        <button type="button" id="menos" aria-label="Alejar">−</button>
+        <button type="button" id="encuadre" aria-label="Encuadrar la zona abierta"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      </div>
+      <button type="button" class="ubicar" id="ubicar"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>Mi sección</button>
+      <div class="escala" aria-hidden="true"><span id="escala-txt"></span><i id="escala-barra"></i></div>
+      <p class="aviso-mapa" id="aviso" role="status" hidden></p>
+      <div class="cargando" id="cargando" hidden><i></i><span>Cargando</span></div>
+    </div>
+    <div class="leyenda" id="leyenda" aria-label="Leyenda del mapa"></div>
+  </section>
+
+  <aside class="ficha" id="ficha" tabindex="-1" aria-label="Ficha de la zona">
+    <div class="asa" id="asa" aria-hidden="true"><i></i><small>Desliza hacia arriba para ver todos los resultados</small></div>
+    <div class="ficha-dentro" id="ficha-dentro"></div>
+  </aside>
+  <button type="button" class="ver-mapa" id="ver-mapa"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5zM5.5 2v10.5M10.5 3.5V14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>Ver mapa</button>
+
+  <section class="lamina" id="lamina" aria-label="Análisis, otra mirada" hidden></section>
+</main>
+<div class="vivo solo-lectores" id="vivo" aria-live="polite"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
