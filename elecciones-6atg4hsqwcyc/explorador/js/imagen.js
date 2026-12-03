@@ -36,7 +36,7 @@ function escalaGrafica(c, s, x, y, col) {
 function leyenda(c, L, x, y, w, col) {
   if (!L) return 0;
   let yy = y;
-  c.font = F(650, 17); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText(L.titulo, x, yy + 16); yy += 30;
+  c.font = F(650, 15); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText(lineas(c, L.titulo, w, 1)[0], x, yy + 14); yy += 26;
   if (L.tipo === "gana") {
     let xx = x;
     for (const p of L.filas.slice(0, 8)) {
@@ -94,96 +94,106 @@ function leyenda(c, L, x, y, w, col) {
     }
     yy += 6;
   }
-  if (L.nota) { yy += texto(c, L.nota, x, yy + 13, { font: F(400, 13), color: col.tinta2, ancho: w, alto: 18, max: 3 }); }
+  if (L.nota) { yy += texto(c, L.nota, x, yy + 12, { font: F(400, 12), color: col.tinta2, ancho: w, alto: 16, max: 3 }); }
   return yy - y;
 }
 
-/** Barras de los votos válidos (las primeras fuerzas). Devuelve el alto usado. */
-function barras(c, d, x, y, w, col) {
+/** Resultado: una barra de reparto (los votos válidos, de izquierda a derecha) y debajo las fuerzas principales en
+ *  fichas con su porcentaje grande. Sustituye a las seis barras: se lee de un vistazo, como en los mapas de prensa. */
+function resultado(c, d, x, y, w, col, nFichas = 4) {
   if (!d.partidos.length) return 0;
-  c.font = F(650, 17); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText(d.barrasTitulo, x, y + 16);
-  let yy = y + 32; const max = Math.max(...d.partidos.map((p) => p.pct)), nw = 132, pw = 70, bw = w - nw - pw;
-  for (const p of d.partidos) {
-    c.font = F(560, 15); c.fillStyle = col.tinta; c.fillText(lineas(c, p.nombre, nw - 10, 1)[0], x, yy + 15);
-    c.fillStyle = col.suave; c.fillRect(x + nw, yy + 3, bw, 14);
-    c.fillStyle = p.color; c.fillRect(x + nw, yy + 3, Math.max(2, bw * p.pct / max), 14);
-    c.font = F(600, 14, true); c.fillStyle = col.tinta; c.textAlign = "right"; c.fillText(p.pctT, x + w, yy + 15); c.textAlign = "left";
-    yy += 25;
-  }
-  return yy - y;
-}
-
-/** Las cifras clave, en fila (o en columna si «columna»), con el tamaño de letra que hace caber la más larga. */
-function cifras(c, d, x, y, w, col, columna = false) {
-  const n = d.cifras.length; if (!n) return 0; const cw = columna ? w : w / n;
-  let tam = 30; c.font = F(700, tam); const mx = Math.max(...d.cifras.map(([v]) => c.measureText(v).width));
-  if (mx > cw - 14) tam = Math.max(18, Math.floor(tam * (cw - 14) / mx));
-  d.cifras.forEach(([v, et], i) => {
-    const xx = columna ? x : x + i * cw, yy = columna ? y + i * 64 : y;
-    c.font = F(700, tam); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText(v, xx, yy + 28);
-    c.font = F(400, 14); c.fillStyle = col.tinta2; c.fillText(et, xx, yy + 50);
+  let yy = y;
+  c.font = F(600, 13); c.fillStyle = col.tinta2; c.textAlign = "left"; c.fillText("Votos válidos", x, yy + 12); yy += 22;
+  // barra de reparto
+  const h = 12; let xx = x; c.save(); redondo(c, x, yy, w, h, h / 2); c.clip();
+  c.fillStyle = col.suave; c.fillRect(x, yy, w, h);
+  for (const p of d.partidos) { const pw = w * p.pct / 100; c.fillStyle = p.color; c.fillRect(xx, yy, pw, h); c.fillStyle = col.papel; c.fillRect(xx + pw - 1.5, yy, 1.5, h); xx += pw; }
+  c.restore(); yy += h + 18;
+  // fichas
+  const fs = d.partidos.slice(0, nFichas), gap = 18, fw = (w - gap * (fs.length - 1)) / fs.length;
+  fs.forEach((p, k) => {
+    const fx = x + k * (fw + gap);
+    c.fillStyle = p.color; c.fillRect(fx, yy, 28, 4);
+    c.font = F(560, 15); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText(lineas(c, p.nombre, fw, 1)[0], fx, yy + 26);
+    c.font = F(720, 30); c.fillText(p.pctT, fx, yy + 60);
   });
-  return columna ? n * 64 : 62;
+  return yy + 72 - y;
 }
 
-/** Cabecera de periódico: marca, antetítulo (lugar y elección), titular con el hallazgo y entradilla. */
+/** Las cifras clave en una línea discreta: «Participación 82,0 %   Votantes 1.988.478   Censo 2.424.214». */
+function cifrasLinea(c, d, x, y, w, col) {
+  if (!d.cifras.length) return 0;
+  const orden = [d.cifras[2], d.cifras[1], d.cifras[0]].filter(Boolean), et = { "participación": "Participación", "votantes": "Votantes", "en el censo electoral": "Censo" };
+  let xx = x, yy = y;
+  for (const [v, e] of orden) {
+    const a = `${et[e] || e} `; c.font = F(450, 15); const aw = c.measureText(a).width; c.font = F(680, 15); const vw = c.measureText(v).width;
+    if (xx + aw + vw > x + w) { xx = x; yy += 22; }
+    c.font = F(450, 15); c.fillStyle = col.tinta2; c.textAlign = "left"; c.fillText(a, xx, yy + 15);
+    c.font = F(680, 15); c.fillStyle = col.tinta; c.fillText(v, xx + aw, yy + 15); xx += aw + vw + 26;
+  }
+  return yy + 24 - y;
+}
+
+/** Cabecera: marca y elección en una línea fina, lugar (antetítulo), titular con serifa de prensa y entradilla. */
 function cabecera(c, d, x, y, w, col, grande) {
   let yy = y;
-  c.font = F(750, 22); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText("JuzgaTú", x, yy + 20);
-  const bw = c.measureText("JuzgaTú").width; c.font = F(500, 14, true); c.fillStyle = col.tinta2; c.fillText("Explorador electoral", x + bw + 12, yy + 19);
-  yy += 50;
-  yy += texto(c, d.sitio.toLocaleUpperCase("es"), x, yy + 15, { font: F(650, 15), color: col.acento, ancho: w, alto: 20, max: 2 });
-  yy += texto(c, d.antetitulo, x, yy + 15, { font: F(450, 14, true), color: col.tinta2, ancho: w, alto: 19, max: 2 }) + 12;
-  if (d.titular) {
-    c.fillStyle = d.fraseColor; c.fillRect(x, yy, 44, 5); yy += 16;   // filete del color del ganador, como en prensa
-    yy += texto(c, d.titular, x, yy + grande * 0.86, { font: FT(620, grande * 1.12), color: col.tinta, ancho: w, alto: grande * 1.1, max: 4 }) + 10;
-  }
-  if (d.entradilla) yy += texto(c, d.entradilla, x, yy + 17, { font: F(430, 19), color: col.tinta2, ancho: w, alto: 26, max: 3 }) + 10;
-  return yy - y + 8;
+  c.font = F(800, 19); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText("JuzgaTú", x, yy + 16);
+  c.font = F(500, 13); c.fillStyle = col.tinta2; c.textAlign = "right"; c.fillText(d.antetitulo, x + w, yy + 15); c.textAlign = "left";
+  yy += 30; c.fillStyle = col.linea; c.fillRect(x, yy, w, 1); yy += 30;
+  c.font = F(650, 14); if ("letterSpacing" in c) c.letterSpacing = "0.06em";
+  yy += texto(c, d.sitio.toLocaleUpperCase("es"), x, yy + 13, { font: F(650, 14), color: col.acento, ancho: w, alto: 19, max: 2 }) + 12;
+  if ("letterSpacing" in c) c.letterSpacing = "0px";
+  if (d.titular) yy += texto(c, d.titular, x, yy + grande * 0.84, { font: FT(600, grande), color: col.tinta, ancho: w, alto: grande * 1.06, max: 4 }) + 12;
+  if (d.entradilla) yy += texto(c, d.entradilla, x, yy + 17, { font: F(420, 18), color: col.tinta2, ancho: w, alto: 26, max: 3 }) + 6;
+  return yy - y;
 }
 
 function pie(c, d, x, y, w, col) {
-  c.strokeStyle = col.linea; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.lineTo(x + w, y); c.stroke();
-  c.font = F(700, 17); c.fillStyle = col.tinta; c.textAlign = "right"; c.fillText("juzgatu.com", x + w, y + 30);
-  const ww = w - c.measureText("juzgatu.com").width - 30;
-  c.textAlign = "left"; texto(c, d.fuente, x, y + 22, { font: F(400, 13), color: col.tinta2, ancho: ww, alto: 17, max: 2 });
+  c.fillStyle = col.linea; c.fillRect(x, y, w, 1);
+  c.font = F(750, 16); c.fillStyle = col.tinta; c.textAlign = "right"; c.fillText("juzgatu.com", x + w, y + 28);
+  const ww = w - c.measureText("juzgatu.com").width - 40;
+  c.textAlign = "left"; texto(c, d.fuente, x, y + 22, { font: F(400, 12), color: col.tinta2, ancho: ww, alto: 16, max: 2 });
 }
 
-/** Compone la imagen. «pintarMapa(w, h)» devuelve el mapa fuera de pantalla ({lienzo, s}). */
+/** Alto que ocuparía un bloque, sin dibujarlo (en un lienzo de prueba). */
+function medir(fn) { const c = document.createElement("canvas").getContext("2d"); return fn(c); }
+
+/** Compone la imagen. «pintarMapa(w, h)» devuelve la zona sola, recortada ({lienzo, s, ign}). */
 export async function componer(formato, d, col, pintarMapa) {
-  await Promise.all(["620 48px Newsreader", "700 20px Inter", "400 14px Inter"].map((f) => document.fonts?.load(f).catch(() => null)));
+  await Promise.all(["600 48px Newsreader", "700 20px Inter", "400 14px Inter"].map((f) => document.fonts?.load(f).catch(() => null)));
   await document.fonts?.ready;
   const { w: W, h: H } = FORMATOS[formato];
   const cv = document.createElement("canvas"); cv.width = W * ESCALA; cv.height = H * ESCALA;
   const c = cv.getContext("2d", { alpha: false }); c.scale(ESCALA, ESCALA);
   c.fillStyle = col.papel; c.fillRect(0, 0, W, H);
-  const M = 48;
-  // el mapa no es una captura: la zona sola, recortada, sobre el papel, con una sombra suave que la despega
+  const M = 56, PIE = 58;
+  // la zona sola, recortada, sobre el papel, con una sombra suave que la despega; la escala, discreta, al pie del mapa
   const ponerMapa = async (x, y, w, h) => {
     const { lienzo, s, ign } = await pintarMapa(w, h);
-    c.save(); c.shadowColor = col.sombra; c.shadowBlur = 28; c.shadowOffsetY = 10;
-    c.drawImage(lienzo, x, y, w, h); c.restore();
+    c.save(); c.shadowColor = col.sombra; c.shadowBlur = 30; c.shadowOffsetY = 12; c.drawImage(lienzo, x, y, w, h); c.restore();
     if (ign) d.fuente = d.fuente.replace("Límites: INE e IGN.", "Límites: INE e IGN. Calles: © IGN, CC BY 4.0.");
-    const m = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000].find((v) => v * s >= 60) || 500000;
-    escalaGrafica(c, s, x + w - m * s, y + h - 6, col);
+    const m = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000].find((v) => v * s >= 50) || 500000;
+    escalaGrafica(c, s, x + w - m * s, y + h - 2, col);
   };
   if (formato === "horizontal") {
-    const izq = 500, mx = M + izq + 40, mw = W - mx - M;
-    let y = M; y += cabecera(c, d, M, y, izq, col, 40);
-    y += cifras(c, d, M, y + 4, izq, col) + 18;
-    barras(c, d, M, y, izq, col);
-    const altoLey = 150, mh = H - M - 70 - altoLey;
-    await ponerMapa(mx, M, mw, mh);
-    leyenda(c, d.leyenda, mx, M + mh + 18, mw, col);
-    pie(c, d, M, H - 64, W - 2 * M, col);
+    const izq = 540, mx = M + izq + 56, mw = W - mx - M, abajo = H - M - PIE;
+    let y = M; y += cabecera(c, d, M, y, izq, col, 46) + 18;
+    y += resultado(c, d, M, y, izq, col, 4) + 10;
+    cifrasLinea(c, d, M, y, izq, col);
+    const hl = medir((cc) => leyenda(cc, d.leyenda, 0, 0, izq, col));
+    leyenda(c, d.leyenda, M, abajo - hl, izq, col);
+    await ponerMapa(mx, M, mw, abajo - M);
+    pie(c, d, M, H - M - 16, W - 2 * M, col);
   } else {
-    let y = M; y += cabecera(c, d, M, y, W - 2 * M, col, 44);
-    const mh = Math.min(640, H - y - 470); await ponerMapa(M, y, W - 2 * M, mh); y += mh + 20;
-    y += leyenda(c, d.leyenda, M, y, W - 2 * M, col) + 14;
-    const izq = 300;
-    cifras(c, d, M, y, izq, col, true);
-    barras(c, d, M + izq + 40, y, W - 2 * M - izq - 40, col);
-    pie(c, d, M, H - 64, W - 2 * M, col);
+    const ancho = W - 2 * M;
+    let y = M; y += cabecera(c, d, M, y, ancho, col, 46) + 8;
+    const hl = medir((cc) => leyenda(cc, d.leyenda, 0, 0, ancho, col)), hr = medir((cc) => resultado(cc, d, 0, 0, ancho, col, 4) + cifrasLinea(cc, d, 0, 0, ancho, col));
+    const fin = H - M - PIE, mh = Math.max(300, fin - y - hl - hr - 52);
+    await ponerMapa(M, y, ancho, mh); y += mh + 22;
+    y += leyenda(c, d.leyenda, M, y, ancho, col) + 22;
+    y += resultado(c, d, M, y, ancho, col, 4) + 4;
+    cifrasLinea(c, d, M, y, ancho, col);
+    pie(c, d, M, H - M - 16, ancho, col);
   }
   return cv;
 }
