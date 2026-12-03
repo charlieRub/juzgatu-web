@@ -11,7 +11,7 @@
   if (/[?&]noche\b/.test(location.search)) { document.documentElement.dataset.tema = "oscuro"; document.documentElement.classList.add("incrustado"); }
   else try { const t = localStorage.getItem("juzgatu-tema"); if (t) document.documentElement.dataset.tema = t; } catch (e) {}
 </script>
-<link rel="preload" href="fuentes/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fuentes/inter.woff2" as="font" type="font/woff2" crossorigin>
 <!-- los dos ficheros del arranque empiezan a bajar con el HTML, sin esperar a que se lean los módulos -->
 <link rel="preload" href="datos/indice.json" as="fetch" crossorigin>
 <link rel="preload" href="datos/geo/espana.topo.json" as="fetch" crossorigin>

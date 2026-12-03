@@ -314,12 +314,12 @@ function cantera(box, z, enTabla) {
       g.lineWidth = lw * 1.4; g.strokeStyle = css(mezcla(T.papel, T.tinta, 0.55)); if (mun.fd) g.stroke(mun.fd.path);
       if (sonda?.fd) { g.lineWidth = lw * 2.4; g.strokeStyle = css(T.tinta); g.stroke(sonda.fd.path); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.font = "600 11.5px Geist, sans-serif"; g.fillStyle = css(T.tinta2); g.textBaseline = "middle";
+      g.font = "600 11.5px Inter, sans-serif"; g.fillStyle = css(T.tinta2); g.textBaseline = "middle";
       const yl = planta ? 14 : t.f + t.d * bb[3] + (t.d * (bb[1] - bb[3])) * 0.0;
       if (planta) { g.textAlign = "left"; g.fillText(corto(el), t.e + t.a * bb[0], 14); }
 
     });
-    if (!planta) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = "600 11.5px Geist, sans-serif"; g.textAlign = "right"; g.textBaseline = "middle";
+    if (!planta) { g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = "600 11.5px Inter, sans-serif"; g.textAlign = "right"; g.textBaseline = "middle";
       capas.forEach((e, i) => { const t = trans[i], x = t.e + t.a * bb[0] + t.c * bb[1], y = t.f + t.d * bb[1];
         g.lineWidth = 3; g.strokeStyle = css(T.papel); g.strokeText(corto(e.id), x - 8, y); g.fillStyle = css(T.tinta2); g.fillText(corto(e.id), x - 8, y); }); }
     // sonda: raya vertical por el centro de la sección en todas las láminas
@@ -412,7 +412,7 @@ function acta(box, z, enTabla) {
   g.strokeStyle = css(mezcla(T.papel, T.tinta, 0.35)); g.setLineDash([5, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke(); g.setLineDash([]);
   const col = C.colP(F);
   for (const p of P.sort((a, b) => b.r - a.r)) { g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.2832); g.fillStyle = css(mezcla(T.papel, col, 0.55)); g.globalAlpha = 0.8; g.fill(); g.globalAlpha = 1; if (p.r > 3) { g.lineWidth = 0.8; g.strokeStyle = css(T.papel); g.stroke(); } }
-  if (sel) { const p = P.find((q) => q.u === sel); if (p) { g.beginPath(); g.arc(p.x, p.y, p.r + 3, 0, 6.2832); g.lineWidth = 2; g.strokeStyle = css(T.tinta); g.stroke(); g.font = "650 12px Geist, sans-serif"; g.fillStyle = css(T.tinta); g.textAlign = p.x > W / 2 ? "right" : "left"; g.lineWidth = 3.5; g.strokeStyle = css(T.papel); const tx = p.x + (p.x > W / 2 ? -p.r - 6 : p.r + 6); g.strokeText(sel.m.nombre, tx, p.y + 4); g.fillText(sel.m.nombre, tx, p.y + 4); } }
+  if (sel) { const p = P.find((q) => q.u === sel); if (p) { g.beginPath(); g.arc(p.x, p.y, p.r + 3, 0, 6.2832); g.lineWidth = 2; g.strokeStyle = css(T.tinta); g.stroke(); g.font = "650 12px Inter, sans-serif"; g.fillStyle = css(T.tinta); g.textAlign = p.x > W / 2 ? "right" : "left"; g.lineWidth = 3.5; g.strokeStyle = css(T.papel); const tx = p.x + (p.x > W / 2 ? -p.r - 6 : p.r + 6); g.strokeText(sel.m.nombre, tx, p.y + 4); g.fillText(sel.m.nombre, tx, p.y + 4); } }
   const cerca = (mx, my) => { let b = null, d = 1e9; for (const p of P) { const e = Math.hypot(p.x - mx, p.y - my) - p.r; if (e < d) { d = e; b = p; } } return d < 6 ? b : null; };
   hoja.onpointermove = (ev) => { const rc = hoja.getBoundingClientRect(), p = cerca(ev.clientX - rc.left, ev.clientY - rc.top); if (!p) { punta.hidden = true; return; } punta.hidden = false; punta.style.left = `${clamp(p.x, 80, W - 80)}px`; punta.style.top = `${p.y - p.r - 8}px`; punta.innerHTML = `<b>${esc(p.u.m.nombre)}</b> ${pct(cuota(p.u.ra, F))} → ${pct(cuota(p.u.rb, F))}, ${p.u.dv >= 0 ? "+" : "−"}${miles(Math.abs(p.u.dv))} votos`; };
   hoja.onpointerleave = () => (punta.hidden = true);

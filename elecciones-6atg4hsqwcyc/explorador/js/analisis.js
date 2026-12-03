@@ -56,7 +56,7 @@ function pintarMapa(cv, us, colorDe, { borde = true, rotulos = [], encuadre } = 
   for (const [u, f] of fs) { const c = colorDe(u); g.fillStyle = c ? css(c) : css(T.suave); g.fill(f.path); }
   if (borde) { g.lineWidth = 0.6 / s; g.strokeStyle = css(T.papel); for (const [, f] of fs) g.stroke(f.path); }
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.font = "700 12px Geist, sans-serif";
+  g.font = "700 12px Inter, sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.lineJoin = "round";
@@ -94,11 +94,11 @@ function dispersion(cv, pts0, { x0 = null, y0 = null, etX, etY, fmtX, fmtY, marc
   if (x0 != null) { xa = Math.min(xa, x0); xb = Math.max(xb, x0); } if (y0 != null) { ya = Math.min(ya, y0); yb = Math.max(yb, y0); }
   const px = (xb - xa) * 0.06 || 1, py = (yb - ya) * 0.06 || 1; xa -= px; xb += px; ya -= py; yb += py;
   const X = (v) => ml + ((W - ml - mr) * (clamp(v, xa, xb) - xa)) / (xb - xa), Y = (v) => mt + ((H - mt - mb) * (1 - (clamp(v, ya, yb) - ya) / (yb - ya)));
-  g.font = "500 10.5px 'Geist Mono', monospace"; g.fillStyle = css(T.gris); g.strokeStyle = css(T.suave); g.lineWidth = 1;
+  g.font = "500 10.5px Inter, sans-serif"; g.fillStyle = css(T.gris); g.strokeStyle = css(T.suave); g.lineWidth = 1;
   const ticks = (a, b) => { const paso = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find((p) => (b - a) / p <= 6) || 1000; const o = []; for (let v = Math.ceil(a / paso) * paso; v <= b; v += paso) o.push(+v.toFixed(6)); return o; };
   g.textAlign = "right"; for (const v of ticks(ya, yb)) { g.beginPath(); g.moveTo(ml, Y(v)); g.lineTo(W - mr, Y(v)); g.stroke(); g.fillText(fmtY(v), ml - 6, Y(v) + 3.5); }
   g.textAlign = "center"; for (const v of ticks(xa, xb)) { g.beginPath(); g.moveTo(X(v), mt); g.lineTo(X(v), H - mb); g.stroke(); g.fillText(fmtX(v), X(v), H - mb + 14); }
-  g.fillStyle = css(T.tinta2); g.font = "600 11.5px Geist, sans-serif"; g.textAlign = "right"; g.fillText(etX, W - mr, H - 4);
+  g.fillStyle = css(T.tinta2); g.font = "600 11.5px Inter, sans-serif"; g.textAlign = "right"; g.fillText(etX, W - mr, H - 4);
   g.save(); g.translate(12, mt); g.rotate(-Math.PI / 2); g.textAlign = "right"; g.fillText(etY, 0, 0); g.restore();
   g.strokeStyle = css(mezcla(T.papel, T.tinta, 0.45)); g.setLineDash([4, 3]);
   if (x0 != null) { g.beginPath(); g.moveTo(X(x0), mt); g.lineTo(X(x0), H - mb); g.stroke(); }

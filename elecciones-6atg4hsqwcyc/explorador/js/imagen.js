@@ -6,7 +6,9 @@ const FORMATOS = {
   vertical: { w: 1080, h: 1350, nombre: "Vertical 4:5", uso: "Instagram, móvil" },
 };
 const ESCALA = 2;   // 3200×1800 o 2160×2700: nítida en cualquier pantalla y por debajo de los 5 MB de X
-const F = (peso, tam, mono = false) => `${peso} ${tam}px ${mono ? '"Geist Mono", ui-monospace, monospace' : 'Geist, ui-sans-serif, system-ui, sans-serif'}`;
+// Inter para todo y Newsreader (serifa de prensa) para el titular; «mono» queda como Inter: cifras igual de legibles
+const F = (peso, tam, mono = false) => `${peso} ${tam}px Inter, ui-sans-serif, system-ui, sans-serif`;
+const FT = (peso, tam) => `${peso} ${tam}px Newsreader, Georgia, serif`;
 
 /** Parte un texto en líneas que caben en «ancho». Devuelve las líneas (como mucho «max», la última con «…»). */
 function lineas(c, texto, ancho, max = 99) {
@@ -134,7 +136,7 @@ function cabecera(c, d, x, y, w, col, grande) {
   yy += texto(c, d.antetitulo, x, yy + 15, { font: F(450, 14, true), color: col.tinta2, ancho: w, alto: 19, max: 2 }) + 12;
   if (d.titular) {
     c.fillStyle = d.fraseColor; c.fillRect(x, yy, 44, 5); yy += 16;   // filete del color del ganador, como en prensa
-    yy += texto(c, d.titular, x, yy + grande * 0.86, { font: F(760, grande), color: col.tinta, ancho: w, alto: grande * 1.1, max: 4 }) + 10;
+    yy += texto(c, d.titular, x, yy + grande * 0.86, { font: FT(620, grande * 1.12), color: col.tinta, ancho: w, alto: grande * 1.1, max: 4 }) + 10;
   }
   if (d.entradilla) yy += texto(c, d.entradilla, x, yy + 17, { font: F(430, 19), color: col.tinta2, ancho: w, alto: 26, max: 3 }) + 10;
   return yy - y + 8;
@@ -149,6 +151,7 @@ function pie(c, d, x, y, w, col) {
 
 /** Compone la imagen. «pintarMapa(w, h)» devuelve el mapa fuera de pantalla ({lienzo, s}). */
 export async function componer(formato, d, col, pintarMapa) {
+  await Promise.all(["620 48px Newsreader", "700 20px Inter", "400 14px Inter"].map((f) => document.fonts?.load(f).catch(() => null)));
   await document.fonts?.ready;
   const { w: W, h: H } = FORMATOS[formato];
   const cv = document.createElement("canvas"); cv.width = W * ESCALA; cv.height = H * ESCALA;

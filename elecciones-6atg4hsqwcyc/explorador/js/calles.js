@@ -172,7 +172,7 @@ export function rotularCalles(c, datos, o) {
     return false;
   };
   c.save();
-  c.font = `500 ${tam}px Geist, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
+  c.font = `500 ${tam}px Inter, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
   if ("letterSpacing" in c) c.letterSpacing = "0.01em";
   const anchos = new Map(), ancho = (s) => { let w = anchos.get(s); if (w === undefined) anchos.set(s, (w = c.measureText(s).width)); return w; };
   const colocadas = [], ultimo = new Map(), REP = Math.max(260, tam * 26);
@@ -234,7 +234,7 @@ export function rotularCalles(c, datos, o) {
   c.fillStyle = tinta; pinta(true);
   // números de portal, muy de cerca: pequeños, junto a su puerta
   if (portalesVisibles) {
-    c.setTransform(o.dpr, 0, 0, o.dpr, 0, 0); c.font = `500 ${Math.round(tam * 0.82)}px Geist, sans-serif`; if ("letterSpacing" in c) c.letterSpacing = "0px";
+    c.setTransform(o.dpr, 0, 0, o.dpr, 0, 0); c.font = `500 ${Math.round(tam * 0.82)}px Inter, sans-serif`; if ("letterSpacing" in c) c.letterSpacing = "0px";
     c.lineWidth = 3;
     for (const p of datos.portales) {
       const [x, y] = aPantalla(p.m[0], p.m[1]); if (x < 0 || y < 0 || x > W || y > H) continue;

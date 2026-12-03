@@ -505,7 +505,7 @@ export function crearMapa(lienzo, canvas, eventos) {
         const ST = { mu: [r.fuerte ? 680 : 600, 0, T.tinta, false, 1.12], di: [640, 0.14, mezcla(T.papel, T.tinta, 0.62), true, 0.9],
                      ba: [540, 0, mezcla(T.papel, T.tinta, 0.82), false, 1], pr: [600, 0.02, mezcla(T.papel, T.tinta, 0.7), false, 1] }[tipo];
         const tam = (r.tam || 11.5) * ST[4], txt = ST[3] ? r.t.toLocaleUpperCase("es") : r.t;
-        c.font = `${ST[0]} ${tam}px Geist, sans-serif`;
+        c.font = `${ST[0]} ${tam}px Inter, sans-serif`;
         if ("letterSpacing" in c) c.letterSpacing = `${ST[1]}em`;
         const w = c.measureText(txt).width, h = tam + 4;
         if (r.fijo && exportando) continue;   // en la imagen, el nombre ya va en el título
@@ -555,7 +555,7 @@ export function crearMapa(lienzo, canvas, eventos) {
     // atribución del IGN, obligatoria con CC BY: en una etiqueta pequeña sobre el papel, legible sobre cualquier color
     if (exportando) ignEnImagen ||= callejeroVisible || callesVisibles;   // en la imagen va en las fuentes
     else if (callejeroVisible || callesVisibles) {
-      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.font = "500 10px Geist, sans-serif"; c.textAlign = "left"; c.textBaseline = "middle";
+      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.font = "500 10px Inter, sans-serif"; c.textAlign = "left"; c.textBaseline = "middle";
       if ("letterSpacing" in c) c.letterSpacing = "0px";
       const caido = callejeroVisible ? callejeroCaido : callesCaidas;
       const t0 = caido ? "Callejero del IGN no disponible ahora" : "Calles y nombres: © IGN, CC BY 4.0";
