@@ -26,7 +26,6 @@ const redondo = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect ? c.roundRect
 function escalaGrafica(c, s, x, y, col) {
   const m = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000].find((v) => v * s >= 60) || 500000;
   const w = m * s, et = m >= 1000 ? `${m / 1000} km` : `${m} m`;
-  c.fillStyle = col.papel; c.globalAlpha = 0.85; redondo(c, x - 8, y - 22, w + 16, 32, 6); c.fill(); c.globalAlpha = 1;
   c.strokeStyle = col.tinta; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x, y); c.lineTo(x + w, y); c.lineTo(x + w, y - 4); c.stroke();
   c.font = F(500, 12, true); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText(et, x, y - 9);
 }
@@ -156,12 +155,14 @@ export async function componer(formato, d, col, pintarMapa) {
   const c = cv.getContext("2d", { alpha: false }); c.scale(ESCALA, ESCALA);
   c.fillStyle = col.papel; c.fillRect(0, 0, W, H);
   const M = 48;
+  // el mapa no es una captura: la zona sola, recortada, sobre el papel, con una sombra suave que la despega
   const ponerMapa = async (x, y, w, h) => {
-    const { lienzo, s } = await pintarMapa(w, h);
-    c.save(); redondo(c, x, y, w, h, 14); c.clip(); c.drawImage(lienzo, x, y, w, h); c.restore();
-    c.strokeStyle = col.linea; c.lineWidth = 1; redondo(c, x + 0.5, y + 0.5, w - 1, h - 1, 14); c.stroke();
+    const { lienzo, s, ign } = await pintarMapa(w, h);
+    c.save(); c.shadowColor = col.sombra; c.shadowBlur = 28; c.shadowOffsetY = 10;
+    c.drawImage(lienzo, x, y, w, h); c.restore();
+    if (ign) d.fuente = d.fuente.replace("Límites: INE e IGN.", "Límites: INE e IGN. Calles: © IGN, CC BY 4.0.");
     const m = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000].find((v) => v * s >= 60) || 500000;
-    escalaGrafica(c, s, x + w - 20 - m * s, y + h - 18, col);   // abajo a la derecha: abajo a la izquierda va la atribución del IGN
+    escalaGrafica(c, s, x + w - m * s, y + h - 6, col);
   };
   if (formato === "horizontal") {
     const izq = 500, mx = M + izq + 40, mw = W - mx - M;

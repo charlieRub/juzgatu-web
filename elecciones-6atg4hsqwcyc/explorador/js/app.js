@@ -74,10 +74,13 @@ function huecos(estado = ficha.dataset.hoja || "peek") {
   const L = $("#lienzo").getBoundingClientRect(), fh = ficha.offsetHeight || innerHeight;
   const peek = parseFloat(getComputedStyle(ficha).getPropertyValue("--peek")) || 128;
   const mediaY = parseFloat(getComputedStyle(ficha).getPropertyValue("--media-y")) || 0.46;
-  const visible = estado === "llena" ? fh : estado === "media" ? fh * (1 - mediaY) : peek;
+  let visible = estado === "llena" ? fh : estado === "media" ? fh * (1 - mediaY) : peek;
+  // la ficha quieta en ese estado: lo que tapa de verdad (el «peek» real puede ser más alto que la variable)
+  if (estado === (ficha.dataset.hoja || "peek")) visible = Math.max(visible, innerHeight - ficha.getBoundingClientRect().top);
   const tapa = clamp(L.bottom - (innerHeight - visible), 0, L.height - 120);
   // En el teléfono el mapa llega casi al borde: los botones de zoom flotan encima, como en las apps de mapas
-  return { arriba: 50, abajo: tapa + 14, izq: 8, der: 14 };
+  // sin nada debajo de los botones: la columna de la derecha y «Mi sección» abajo a la izquierda
+  return { arriba: 50, abajo: tapa + 54, izq: 8, der: 52 };
 }
 function bbZona(id) {
   const z = zona(id); let bb = z?.bb;
@@ -88,19 +91,38 @@ function bbZona(id) {
   for (let p = z?.padre; !bb && p; p = zona(p)?.padre) bb = zona(p)?.bb;
   return bb || zona("es").bb;
 }
-/** Encuadre de la imagen: en un municipio o distrito con secciones, su casco (las secciones más pequeñas que reúnen
- *  el 92 % del censo) si el término entero lo dejaría diminuto, como en Albacete o Lorca. */
-function bbImagen(id) {
-  const bb = bbZona(id), n = nivelDe(id);
-  if (E.vista === "votantes" || (n !== "mu" && n !== "di")) return bb;
-  const secs = (secPorMun[zona(munDe(id))?.cod] || []).map((f) => zona(f.id)).filter((z) => z?.bb && (n === "mu" || dentroDe(z.id, id)));
-  if (secs.length < 8) return bb;
-  const area = (b) => (b[2] - b[0]) * (b[3] - b[1]), censo = (z) => res(z, E.el)?.censo || 0;
-  const tot = secs.reduce((t, z) => t + censo(z), 0); if (!tot) return bb;
+/** La imagen dibuja solo la zona, recortada por su contorno (sin el entorno). Devuelve el encuadre y la silueta:
+ *  la zona misma; una sección, dentro de su distrito (o de su ciudad); y un municipio o distrito con secciones cuyo
+ *  término lo dejaría diminuto (Albacete, Lorca), su casco: las secciones más pequeñas que reúnen el 92 % del censo. */
+function recorteImagen(id, siempreCasco = false) {
+  const n = nivelDe(id);
+  if (E.vista === "votantes" || id === "es") return { bb: bbZona(id), paths: null };
+  if (n === "se") {
+    const di = "di:" + zona(id).cod.slice(0, 7);
+    // la sección, en el casco de su distrito (sin sus secciones de campo, que la dejarían diminuta)
+    return recorteImagen(zona(di) && (disPorMun[zona(munDe(id))?.cod]?.length || 0) > 1 ? di : munDe(id), true);
+  }
+  const propio = { bb: bbZona(id), paths: marcaDe(id)?.paths || null };
+  if (n !== "mu" && n !== "di") return propio;
+  const fs = (secPorMun[zona(munDe(id))?.cod] || []).filter((f) => zona(f.id)?.bb && (n === "mu" || dentroDe(f.id, id)));
+  if (fs.length < 8) return propio;
+  const area = (b) => (b[2] - b[0]) * (b[3] - b[1]), censo = (f) => res(zona(f.id), E.el)?.censo || 0;
+  const tot = fs.reduce((t, f) => t + censo(f), 0); if (!tot) return propio;
   let acc = 0; const casco = [];
-  for (const z of secs.slice().sort((a, b) => area(a.bb) - area(b.bb))) { casco.push(z.bb); acc += censo(z); if (acc >= tot * 0.92) break; }
-  const bc = unirBB(casco);
-  return area(bc) < area(bb) * 0.25 ? bc : bb;
+  for (const f of fs.slice().sort((a, b) => area(zona(a.id).bb) - area(zona(b.id).bb))) { casco.push(f); acc += censo(f); if (acc >= tot * 0.92) break; }
+  // fuera también las secciones desmesuradas (campo, polígonos): más de 8 veces la mediana del casco
+  const med = casco.map((f) => area(zona(f.id).bb)).sort((a, b) => a - b)[casco.length >> 1];
+  // (solo alrededor de una sección: en una ciudad, quitarlas la dejaría con huecos e islas sueltas)
+  if (siempreCasco && casco.length >= 8) {
+    for (let i = casco.length - 1; i >= 0; i--) if (area(zona(casco[i].id).bb) > med * 8 && casco[i].id !== E.z) casco.splice(i, 1);
+    // y las que quedan sueltas, lejos del grupo (más de 2,5 veces la distancia típica al centro)
+    const cen = (f) => { const b = zona(f.id).bb; return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; };
+    const cs = casco.map(cen), mx = cs.map((c) => c[0]).sort((a, b) => a - b)[cs.length >> 1], my = cs.map((c) => c[1]).sort((a, b) => a - b)[cs.length >> 1];
+    const ds = cs.map((c) => Math.hypot(c[0] - mx, c[1] - my)), dm = ds.slice().sort((a, b) => a - b)[ds.length >> 1] || 1;
+    for (let i = casco.length - 1; i >= 0; i--) if (ds[i] > dm * 2.5 && casco[i].id !== E.z) casco.splice(i, 1);
+  }
+  const bc = unirBB(casco.map((f) => zona(f.id).bb));
+  return siempreCasco || area(bc) < area(propio.bb) * 0.25 ? { bb: bc, paths: casco.map((f) => f.borde || f.path).filter(Boolean) } : propio;
 }
 function encuadreZona(id, estadoHoja) {
   const z = zona(id); let bb = z?.bb;
@@ -391,7 +413,7 @@ function construirEscena(fs = pintables()) {
     const clave = `${m}|${k}`, ya = puestos.get(k) || [];
     if (vistos.has(clave) || ya.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 8000) || (m && normaliza(zona("mu:" + m)?.nombre || "") === k)) continue;
     vistos.add(clave); ya.push(c); puestos.set(k, ya);
-    const minS = S_MUN * (pob > 15000 ? 7 : pob > 6000 ? 12 : pob > 2000 ? 22 : 38);
+    const minS = S_MUN * (pob > 15000 ? 8 : pob > 6000 ? 15 : pob > 2000 ? 28 : 46);
     rot.push({ t, c, minS, tam: pob > 6000 ? 10.5 : 10, barrio: true, tipo: "ba" });
   }
   const mus = D.geo.mu.map((f) => zona(f.id)).filter((z) => z?.pob).sort((a, b) => b.pob - a.pob);
@@ -1172,8 +1194,8 @@ async function abrirImagen() {
   async function generar(formato) {
     const mio = ++turno; bDesc.disabled = bComp.disabled = true; vista.innerHTML = `<p class="que">Preparando la imagen…</p>`;
     try {
-      const d = datosImagen(), col = { papel: css(T.papel), tinta: css(T.tinta), tinta2: css(T.tinta2), linea: css(T.linea), suave: css(T.suave), acento: css(T.sepiaTexto || T.sepia || T.tinta2) };
-      const cv = await componer(formato, d, col, (w, h) => M.exportar({ w, h, bb: bbImagen(E.z), margen: nivelDe(E.z) === "se" ? 0.6 : 0.05 }));
+      const rec = recorteImagen(E.z), d = datosImagen(), col = { papel: css(T.papel), tinta: css(T.tinta), tinta2: css(T.tinta2), linea: css(T.linea), suave: css(T.suave), acento: css(T.sepiaTexto || T.sepia || T.tinta2), sombra: T.oscuro ? "rgba(0,0,0,0.55)" : "rgba(21,23,27,0.16)" };
+      const cv = await componer(formato, d, col, (w, h) => M.exportar({ w, h, bb: rec.bb, margen: 0.04, recorte: rec.paths }));
       const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
       if (mio !== turno) return;
       actual = blob; const url = URL.createObjectURL(blob);

@@ -41,6 +41,7 @@ export function crearMapa(lienzo, canvas, eventos) {
   let zObj = null;      // rueda: escala a la que se va, con el punto bajo el cursor fijo (se llega en unos fotogramas)
   let inercia = null;   // arrastre soltado con velocidad: sigue deslizándose y frena
   const invalidar = () => { snapV = null; lienzoV = null; sucio = true; };
+  let recorteP = null, ignEnImagen = false;
   let sel = null, hov = null, resalte = null, enfoque = null, punto = null;
   let T = null;                                  // tokens de color del tema
   let rejilla = null;
@@ -205,7 +206,8 @@ export function crearMapa(lienzo, canvas, eventos) {
     }).filter(Boolean);
     return tapasCache;
   }
-  const tapado = (x, y, rx, ry) => !exportando && tapas().some((q) => x + rx > q[0] && x - rx < q[2] && y + ry > q[1] && y - ry < q[3]);
+  // en la imagen recortada, «tapado» es «fuera de la zona»: ni nombres ni calles fuera de su contorno
+  const tapado = (x, y, rx, ry) => exportando ? !!recorteP && !dentroRecorte(x, y) : tapas().some((q) => x + rx > q[0] && x - rx < q[2] && y + ry > q[1] && y - ry < q[3]);
 
   // ── cámara ──
   const aMundo = (sx, sy) => [V.x + sx / V.s, V.y - sy / V.s];
@@ -316,16 +318,26 @@ export function crearMapa(lienzo, canvas, eventos) {
     return bb[2] >= x0 && bb[0] <= x1 && bb[3] >= y0 && bb[1] <= y1;
   }
   function pesoMorph(u) { const D = 0.35; return easeIO(clamp(morph * (1 + D) - D * (u.xo ?? 0.5), 0, 1)); }
+  function dentroRecorte(x, y) {
+    const c = ctx; c.save(); c.setTransform(V.s * dpr, 0, 0, -V.s * dpr, -V.x * V.s * dpr, V.y * V.s * dpr);
+    const ok = recorteP.some((p) => c.isPointInPath(p, x * dpr, y * dpr)); c.restore(); return ok;
+  }
   function pintar() {
-    const c = ctx, px = 1 / V.s;
+    const c = ctx, px = 1 / V.s, sinFondo = exportando;   // la imagen: sin mar ni entorno, sobre transparente
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.fillStyle = css(T.agua); c.fillRect(0, 0, W, H);
+    if (sinFondo) c.clearRect(0, 0, W, H); else { c.fillStyle = css(T.agua); c.fillRect(0, 0, W, H); }
     c.setTransform(V.s * dpr, 0, 0, -V.s * dpr, -V.x * V.s * dpr, V.y * V.s * dpr);
     c.lineJoin = "round"; c.lineCap = "round";
     // marcos (recuadro de Canarias)
     for (const m of esc.marcos || []) { c.strokeStyle = css(T.linea); c.lineWidth = 1 * px; c.strokeRect(m[0], m[1], m[2] - m[0], m[3] - m[1]); }
+    // imagen recortada: solo la zona. Primero su contorno grueso (queda a la vista la mitad de fuera: el borde de la
+    // silueta, también si es la unión de varias secciones) y luego todo lo demás, recortado por dentro
+    if (recorteP) {
+      c.strokeStyle = css(T.tinta); c.lineWidth = 2.6 * px; for (const p of recorteP) c.stroke(p);
+      const cl = new Path2D(); for (const p of recorteP) cl.addPath(p); c.save(); c.clip(cl);
+    }
     // fondo: el territorio entero en un tono apenas distinto del papel
-    if (esc.fondo) { c.fillStyle = css(mezcla(T.papel, T.suave, 0.9)); for (const f of esc.fondo) if (visible(f.bb)) c.fill(f.path); }
+    if (esc.fondo && !sinFondo) { c.fillStyle = css(mezcla(T.papel, T.suave, 0.9)); for (const f of esc.fondo) if (visible(f.bb)) c.fill(f.path); }
     const barre = barrido < 1;
     if (barre && esc.bb) {
       c.save(); c.beginPath();
@@ -454,6 +466,7 @@ export function crearMapa(lienzo, canvas, eventos) {
         c.stroke();
       }
     }
+    if (recorteP) c.restore();
     // 4. marcas: enfoque (zona abierta), señalada y elegida
     const marca = (z, ancho, color, halo) => {
       if (!z || (z.maxS && V.s > z.maxS)) return;
@@ -499,8 +512,10 @@ export function crearMapa(lienzo, canvas, eventos) {
         if (r.fijo) { sx = 16 + w / 2; sy = 22; }   // el nombre de la ciudad, siempre a la vista, arriba a la izquierda
         if (r.bbw && r.bbw * V.s < w * 1.1) continue;   // un distrito se rotula solo si en pantalla es más ancho que su nombre
         // dentro del mapa, no debajo de los botones (abajo a la derecha) y sin pisar otro nombre
+        // los barrios, con más aire alrededor: pocos y bien repartidos, no una sopa de nombres
+        const holg = tipo === "ba" ? [28, 16] : [12, 4];
         const cabe = (x, y) => (r.fijo || (y >= 20 && y <= H - 20)) && x - w / 2 >= 9 && x + w / 2 <= W - 9 && (r.fijo || !tapado(x, y, w / 2, h / 2))
-          && !puestos.some((p) => Math.abs(p[0] - x) < (p[2] + w) / 2 + 10 && Math.abs(p[1] - y) < (p[3] + h) / 2 + 3);
+          && !puestos.some((p) => Math.abs(p[0] - x) < (p[2] + w) / 2 + holg[0] && Math.abs(p[1] - y) < (p[3] + h) / 2 + holg[1]);
         if (!cabe(sx, sy)) {
           // segunda posición (la provincia, en su capital) si en la primera no cabe
           if (!r.alt) continue;
@@ -538,7 +553,8 @@ export function crearMapa(lienzo, canvas, eventos) {
       }
     }
     // atribución del IGN, obligatoria con CC BY: en una etiqueta pequeña sobre el papel, legible sobre cualquier color
-    if (callejeroVisible || callesVisibles) {
+    if (exportando) ignEnImagen ||= callejeroVisible || callesVisibles;   // en la imagen va en las fuentes
+    else if (callejeroVisible || callesVisibles) {
       c.setTransform(dpr, 0, 0, dpr, 0, 0); c.font = "500 10px Geist, sans-serif"; c.textAlign = "left"; c.textBaseline = "middle";
       if ("letterSpacing" in c) c.letterSpacing = "0px";
       const caido = callejeroVisible ? callejeroCaido : callesCaidas;
@@ -694,20 +710,21 @@ export function crearMapa(lienzo, canvas, eventos) {
     /** Pinta la escena actual fuera de la pantalla, encuadrada en bb, para la imagen que se descarga: w×h píxeles de
      *  maqueta a «escala» (2 = nítida en pantallas densas). Cada pasada es síncrona y deja el mapa de la pantalla como
      *  estaba; se repite al llegar las teselas del callejero y las calles. Devuelve el lienzo y la escala (px por metro). */
-    async exportar({ w, h, escala = 2, bb, margen = 0.05 }) {
+    async exportar({ w, h, escala = 2, bb, margen = 0.05, recorte = null }) {
       const cv = document.createElement("canvas"); cv.width = Math.round(w * escala); cv.height = Math.round(h * escala);
-      const cx = cv.getContext("2d", { alpha: false });
+      const cx = cv.getContext("2d");
+      const mio = recorte?.length ? recorte : null; let ign = false;   // por exportación: dos pueden solaparse (horizontal y vertical)
       const W0 = W, H0 = H; W = w; H = h; const vista = bb ? encuadre(bb, margen) : { s: V.s * Math.min(w / W0, h / H0), x: V.x, y: V.y }; W = W0; H = H0;
       const pasada = () => {
         const antes = { ctx, W, H, dpr, V: { ...V }, hov, punto, callejeroVisible, callesVisibles };
-        ctx = cx; W = w; H = h; dpr = escala; Object.assign(V, vista); hov = null; exportando = true;
-        try { pintar(); } finally {
+        ctx = cx; W = w; H = h; dpr = escala; Object.assign(V, vista); hov = null; exportando = true; recorteP = mio; ignEnImagen = false;
+        try { pintar(); ign ||= ignEnImagen; } finally { recorteP = null;
           ({ ctx, W, H, dpr, hov, punto, callejeroVisible, callesVisibles } = antes); Object.assign(V, antes.V); exportando = false; sucio = true;
         }
       };
       const espera = (ms) => new Promise((r) => setTimeout(r, ms));
       pasada(); await espera(900); pasada(); await espera(1400); pasada();
-      return { lienzo: cv, s: vista.s };
+      return { lienzo: cv, s: vista.s, ign };
     },
   };
 }
