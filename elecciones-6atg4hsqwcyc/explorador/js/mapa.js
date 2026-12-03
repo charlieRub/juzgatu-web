@@ -45,6 +45,7 @@ export function crearMapa(lienzo, canvas, eventos) {
   let rejilla = null;
   let limites = { min: 1e-5, max: 1 };
   let callesCaidas = false;
+  let portales = false;
   let callejero = true, nombresCalle = true, callejeroVisible = false, callejeroCaido = false, callesVisibles = false;
   // nombres de calles: aparecen desde este zoom (la escala de 200 m) y los números de portal, muy de cerca
   const Z_CALLES = 15.2, Z_PORTALES = 17.8;
@@ -510,7 +511,7 @@ export function crearMapa(lienzo, canvas, eventos) {
           if (datos) {
             callesCaidas = datos.caido;
             const zonaBotones = (x, y, r) => (x + r > W - 64 && y + r > H - 330) || (x + r > W - 190 && y + r > H - 70) || (x - r < 300 && y + r > H - 20);
-            rotularCalles(c, datos, { aPantalla, W, H, dpr, ocupados, fuera: zonaBotones, portalesVisibles: z0 >= Z_PORTALES,
+            rotularCalles(c, datos, { aPantalla, W, H, dpr, ocupados, fuera: zonaBotones, portalesVisibles: portales && z0 >= Z_PORTALES,
               tam: z0 < 16.6 ? 11.5 : z0 < 17.6 ? 12.5 : 13.5, tinta: css(mezcla(T.papel, T.tinta, 0.8)), tintaPortal: css(mezcla(T.papel, T.tinta, 0.62)), papel: css(T.papel) });
             callesVisibles = true;
           }
@@ -663,6 +664,9 @@ export function crearMapa(lienzo, canvas, eventos) {
     get quieto() { return !vuelo && !zObj && !inercia && !gesto && !moviendo; },
     repintar() { invalidar(); },
     callejero(on) { if (on === undefined) return callejero; callejero = !!on; invalidar(); },
+    portales(on) { if (on === undefined) return portales; portales = !!on; invalidar(); },
+    /** Si el zoom ya deja ver los números de portal. */
+    get cercaParaPortales() { const c = mundoALonLat(V.x + W / 2 / V.s, V.y - H / 2 / V.s); return !!c && proyeccion.modo === "lonlat" && Math.log2(156543.034 * Math.cos(c[1] * Math.PI / 180) * V.s) >= Z_PORTALES; },
     nombresCalle(on) { if (on === undefined) return nombresCalle; nombresCalle = !!on; invalidar(); },
     /** Si el zoom ya deja ver los nombres de las calles (y la zona tiene callejero del IGN). */
     get cercaParaCalles() { const c = mundoALonLat(V.x + W / 2 / V.s, V.y - H / 2 / V.s); return !!c && proyeccion.modo === "lonlat" && Math.log2(156543.034 * Math.cos(c[1] * Math.PI / 180) * V.s) >= Z_CALLES; },

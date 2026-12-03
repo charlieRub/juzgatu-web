@@ -1052,6 +1052,8 @@ function escala() {
   const metros = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000].find((m) => m * M.V.s >= 60) || 200000;
   $("#escala-barra").style.width = `${metros * M.V.s}px`;
   $("#escala-txt").textContent = metros >= 1000 ? `${metros / 1000} km` : `${metros} m`;
+  // el botón de los números de portal solo aparece muy de cerca y con los nombres de las calles puestos
+  const verPortales = M.nombresCalle() && M.cercaParaPortales; if ($("#portales").hidden === verPortales) $("#portales").hidden = !verPortales;
 }
 $("#nombres").onclick = () => {
   E.nombres = E.nombres === "no" ? null : "no";
@@ -1065,6 +1067,11 @@ $("#nomcalles").onclick = () => {
   try { localStorage.setItem("juzgatu-nomcalles", on ? "1" : "0"); } catch (e) {}
   if (on && !M.cercaParaCalles) avisar("Los nombres de las calles salen al acercarte, con la escala en 200 m o menos.", 3500);
 };
+$("#portales").onclick = () => {
+  const on = !M.portales(); M.portales(on); $("#portales").setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem("juzgatu-portales", on ? "1" : "0"); } catch (e) {}
+};
+try { if (localStorage.getItem("juzgatu-portales") === "1") { M.portales(true); $("#portales").setAttribute("aria-pressed", "true"); } } catch (e) {}
 try { if (localStorage.getItem("juzgatu-nomcalles") === "0") { M.nombresCalle(false); $("#nomcalles").setAttribute("aria-pressed", "false"); } } catch (e) {}
 try { if (localStorage.getItem("juzgatu-calles") === "0") { M.callejero(false); $("#calles").setAttribute("aria-pressed", "false"); } } catch (e) {}
 // en el teléfono, acercar hacia el centro de lo que se ve (la ficha tapa la parte de abajo)
