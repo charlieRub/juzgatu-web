@@ -41,7 +41,7 @@ export function crearMapa(lienzo, canvas, eventos) {
   let zObj = null;      // rueda: escala a la que se va, con el punto bajo el cursor fijo (se llega en unos fotogramas)
   let inercia = null;   // arrastre soltado con velocidad: sigue deslizándose y frena
   const invalidar = () => { snapV = null; lienzoV = null; sucio = true; };
-  let recorteP = null, ignEnImagen = false;
+  let recorteP = null, ignEnImagen = false, sinNombresExp = false;
   let sel = null, hov = null, resalte = null, enfoque = null, punto = null;
   let T = null;                                  // tokens de color del tema
   let rejilla = null;
@@ -489,7 +489,7 @@ export function crearMapa(lienzo, canvas, eventos) {
     // 5. rótulos (en píxeles de pantalla, con halo, sin pisarse; primero los de más prioridad)
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const ocupados = [];
-    if (!morphT0 && esc.rotulos.length) {
+    if (!morphT0 && esc.rotulos.length && !(exportando && sinNombresExp)) {
       c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
       const puestos = ocupados;
       for (const r of esc.rotulos) {
@@ -535,7 +535,7 @@ export function crearMapa(lienzo, canvas, eventos) {
     }
     // 5b. nombres de las calles y números de portal, después de los rótulos del mapa y sin pisarlos
     callesVisibles = false;
-    if (nombresCalle && m === 0 && !morphT0 && proyeccion.modo === "lonlat") {
+    if (nombresCalle && !(exportando && sinNombresExp) && m === 0 && !morphT0 && proyeccion.modo === "lonlat") {
       const cen = mundoALonLat(V.x + W / 2 / V.s, V.y - H / 2 / V.s);
       const z0 = cen ? Math.log2(156543.034 * Math.cos(cen[1] * Math.PI / 180) * V.s) : 0;
       if (z0 >= Z_CALLES) {
@@ -710,15 +710,15 @@ export function crearMapa(lienzo, canvas, eventos) {
     /** Pinta la escena actual fuera de la pantalla, encuadrada en bb, para la imagen que se descarga: w×h píxeles de
      *  maqueta a «escala» (2 = nítida en pantallas densas). Cada pasada es síncrona y deja el mapa de la pantalla como
      *  estaba; se repite al llegar las teselas del callejero y las calles. Devuelve el lienzo y la escala (px por metro). */
-    async exportar({ w, h, escala = 2, bb, margen = 0.05, recorte = null }) {
+    async exportar({ w, h, escala = 2, bb, margen = 0.05, recorte = null, nombres = true }) {
       const cv = document.createElement("canvas"); cv.width = Math.round(w * escala); cv.height = Math.round(h * escala);
       const cx = cv.getContext("2d");
       const mio = recorte?.length ? recorte : null; let ign = false;   // por exportación: dos pueden solaparse (horizontal y vertical)
       const W0 = W, H0 = H; W = w; H = h; const vista = bb ? encuadre(bb, margen) : { s: V.s * Math.min(w / W0, h / H0), x: V.x, y: V.y }; W = W0; H = H0;
       const pasada = () => {
         const antes = { ctx, W, H, dpr, V: { ...V }, hov, punto, callejeroVisible, callesVisibles };
-        ctx = cx; W = w; H = h; dpr = escala; Object.assign(V, vista); hov = null; exportando = true; recorteP = mio; ignEnImagen = false;
-        try { pintar(); ign ||= ignEnImagen; } finally { recorteP = null;
+        ctx = cx; W = w; H = h; dpr = escala; Object.assign(V, vista); hov = null; exportando = true; recorteP = mio; ignEnImagen = false; sinNombresExp = !nombres;
+        try { pintar(); ign ||= ignEnImagen; } finally { recorteP = null; sinNombresExp = false;
           ({ ctx, W, H, dpr, hov, punto, callejeroVisible, callesVisibles } = antes); Object.assign(V, antes.V); exportando = false; sucio = true;
         }
       };

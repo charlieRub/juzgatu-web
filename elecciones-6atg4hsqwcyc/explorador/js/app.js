@@ -1268,11 +1268,14 @@ async function abrirImagen() {
   if (!imagenDlg) {
     imagenDlg = html(`<dialog class="dlg-imagen" aria-labelledby="dlg-imagen-t"><div class="dlg-cab"><h2 id="dlg-imagen-t">Imagen para compartir</h2><button type="button" class="dlg-cerrar" aria-label="Cerrar">×</button></div>
       <div class="alternar" role="group" aria-label="Formato">${Object.entries(FORMATOS).map(([k, f]) => `<button type="button" data-formato="${k}" aria-pressed="${k === "horizontal"}">${f.nombre} <small>${f.uso}</small></button>`).join("")}</div>
+      <label class="dlg-op"><input type="checkbox" data-op="nombres" checked> Nombres en el mapa</label>
       <div class="dlg-vista"><p class="que">Preparando la imagen…</p></div>
       <div class="dlg-acc"><button type="button" class="btn" data-acc="descargar" disabled>Descargar PNG</button><button type="button" class="btn" data-acc="compartir" hidden disabled>Compartir</button></div>
       <p class="nota">El mapa de la zona abierta, con lo que ahora pinta el mapa, su leyenda y las fuentes.</p></dialog>`);
     document.body.append(imagenDlg);
     imagenDlg.querySelector(".dlg-cerrar").onclick = () => imagenDlg.close();
+    // sin nombres: solo el mapa y sus colores (el titular y la leyenda siguen diciendo qué es)
+    imagenDlg.querySelector('[data-op="nombres"]').onchange = () => generar(imagenDlg.querySelector('[data-formato][aria-pressed="true"]')?.dataset.formato || "horizontal");
     imagenDlg.addEventListener("click", (e) => { if (e.target === imagenDlg) imagenDlg.close(); });
     imagenDlg.querySelectorAll("[data-formato]").forEach((b) => (b.onclick = () => { imagenDlg.querySelectorAll("[data-formato]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); generar(b.dataset.formato); }));
   }
@@ -1283,7 +1286,7 @@ async function abrirImagen() {
     const mio = ++turno; bDesc.disabled = bComp.disabled = true; vista.innerHTML = `<p class="que">Preparando la imagen…</p>`;
     try {
       const rec = recorteImagen(E.z), d = datosImagen(), col = { papel: css(T.papel), tinta: css(T.tinta), tinta2: css(T.tinta2), linea: css(T.linea), suave: css(T.suave), acento: css(T.sepiaTexto || T.sepia || T.tinta2), sombra: T.oscuro ? "rgba(0,0,0,0.55)" : "rgba(21,23,27,0.16)" };
-      const cv = await componer(formato, d, col, (w, h) => M.exportar({ w, h, bb: rec.bb, margen: 0.04, recorte: rec.paths }));
+      const cv = await componer(formato, d, col, (w, h) => M.exportar({ w, h, bb: rec.bb, margen: 0.04, recorte: rec.paths, nombres: imagenDlg.querySelector('[data-op="nombres"]')?.checked !== false }));
       const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
       if (mio !== turno) return;
       actual = blob; const url = URL.createObjectURL(blob);
