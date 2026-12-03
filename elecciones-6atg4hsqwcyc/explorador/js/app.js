@@ -1107,6 +1107,12 @@ async function iniciar() {
 }
 // ── imagen para compartir ──────────────────────────────────────────────────────────────────────────────────────────
 /** La leyenda del mapa como datos (los mismos cortes, colores y cuentas que la de la web), para pintarla en la imagen. */
+/** Para los datos del barrio: cuántas zonas de cada tramo gana cada fuerza (lo que cuentan las superposiciones). */
+function ganaPorTramo(U) {
+  const cnt = {}, tot = Array(K.length + 1).fill(0);
+  for (const u of U) { const zz = zona(u.id), vv = valorCapa(zz), g = primeraFuerza(res(zz, E.el)); if (vv == null || !g) continue; const i = tramo(vv); (cnt[g.id] ||= Array(K.length + 1).fill(0))[i]++; tot[i]++; }
+  return { cnt, tot };
+}
 function leyendaImagen() {
   const U = (escenaAct?.trozos || []).filter((u) => !u.fuera), els = D.elecciones.find((e) => e.id === E.el);
   const unidad = (() => { const n = new Set(U.map((u) => u.nivel)); return n.size === 1 ? { pr: "provincias", mu: "municipios", di: "distritos", se: "secciones" }[[...n][0]] || "zonas" : "zonas"; })();
@@ -1135,15 +1141,20 @@ function leyendaImagen() {
     const cnt = {}, tot = Array(K.length + 1).fill(0);
     for (const u of U) { const zz = zona(u.id), vv = valorCapa(zz), g = primeraFuerza(res(zz, E.el)); if (vv == null || !g) continue; const i = tramo(vv); (cnt[g.id] ||= Array(K.length + 1).fill(0))[i]++; tot[i]++; }
     const ids = Object.keys(cnt).sort((a, b) => cnt[b].reduce((x, y) => x + y, 0) - cnt[a].reduce((x, y) => x + y, 0)).slice(0, 5);
-    if (E.superponer === "tono") return { tipo: "matriz", titulo: `Quién gana según ${v.n.toLowerCase()} (${v.anio})`, columnas: PAL.map((_, i) => rangoDe(i)),
+    if (E.superponer === "tono") return { tipo: "matriz", rangos: PAL.map((_, i) => rangoDe(i)), titulo: `Quién gana según ${v.n.toLowerCase()} (${v.anio})`, columnas: PAL.map((_, i) => rangoDe(i)),
       filas: ids.map((id) => ({ nombre: nombreFam(id), color: css(colP(id)), celdas: PAL.map((_, i) => { const c = tono(colP(id), INT_DATO[i]); return { color: css(c), t: `${tot[i] ? Math.round(100 * cnt[id][i] / tot[i]) : 0} %`, claro: !T.oscuro && oklab(c)[0] < 0.62 }; }) })),
       nota: `Color: quién gana. Intensidad: el tramo, de menos (pálido) a más (vivo). Cifras: % de las zonas de cada tramo que gana esa fuerza. ${notaTramos}${votantes}` };
     const f = focoDe();
-    return { tipo: "tramos", titulo: `${v.n} (${v.anio}): solo ${rangoDe(f)}, con el color de quien gana`, foco: f, tramos: PAL.map((c, i) => ({ color: css(c), et: rangoDe(i) })),
+    return { tipo: "tramos", rangos: PAL.map((_, i) => rangoDe(i)), titulo: `${v.n} (${v.anio}): solo ${rangoDe(f)}, con el color de quien gana`, foco: f, tramos: PAL.map((c, i) => ({ color: css(c), et: rangoDe(i) })),
       ganan: ids.filter((id) => cnt[id][f]).sort((a, b) => cnt[b][f] - cnt[a][f]).map((id) => ({ nombre: nombreFam(id), color: css(colP(id)), n: miles(cnt[id][f]) })),
       nota: `Zonas de ese tramo que gana cada fuerza. ${notaTramos}${votantes}` };
   }
-  return { tipo: "tramos", titulo, tramos: PAL.map((c, i) => ({ color: css(c), et: rangoDe(i) })),
+  const simbolos = E.capa === "barrio" && E.superponer === "1" ? (() => {
+    const { cnt } = ganaPorTramo(U);
+    return Object.keys(cnt).sort((a, b) => cnt[b].reduce((x, y) => x + y, 0) - cnt[a].reduce((x, y) => x + y, 0)).slice(0, 5)
+      .map((id) => ({ nombre: nombreFam(id), color: css(colP(id)), forma: formaVoto(id) }));
+  })() : null;
+  return { tipo: "tramos", titulo, tramos: PAL.map((c, i) => ({ color: css(c), et: rangoDe(i) })), simbolos, rangos: PAL.map((_, i) => rangoDe(i)),
     nota: `${notaTramos}${E.capa === "barrio" && E.superponer === "1" ? " Los símbolos marcan la primera fuerza." : ""}${votantes}` };
 }
 /** Todo lo que lleva la imagen: título, contexto, frase del ganador, cifras, barras, leyenda y fuentes. */
@@ -1169,6 +1180,37 @@ function datosImagen() {
     entradilla = [d ? `${d[1] === "+" ? "Sube" : "Baja"} ${d[2]} puntos frente a ${d[3]}` : "", otra ? otra[0] : "",
       seg ? `Le sigue ${artFam(Object.entries(r.v).sort((a, b) => b[1] - a[1])[1][0])}, con el ${seg.pctT}` : ""].filter(Boolean).join(". ") + ".";
   } else titular = frase.replace(/\.$/, "");
+  // el titular cuenta lo que pinta el mapa: con un dato del barrio o un partido, ese dato (y su cruce con el voto)
+  const U = (escenaAct?.trozos || []).filter((u) => !u.fuera), donde = z.nivel === "es" ? "España" : lugar;
+  const rg = L?.rangos;
+  if (E.capa === "barrio" && rg) {
+    titular = `${v.n} y voto en ${donde}`;
+    const { cnt, tot } = ganaPorTramo(U), ult = rg.length - 1;
+    const lider = (i) => { const ids = Object.keys(cnt).filter((id) => cnt[id][i]); if (!ids.length || !tot[i]) return null; const id = ids.sort((a, b) => cnt[b][i] - cnt[a][i])[0]; return { id, p: Math.round(100 * cnt[id][i] / tot[i]) }; };
+    if (E.superponer === "foco") {
+      const f = clamp(+E.foco || 0, 0, ult), a = lider(f);
+      entradilla = a ? `En las zonas con ${rg[f]} gana ${artFam(a.id)} en el ${a.p} % (${miles(cnt[a.id][f])} de ${miles(tot[f])}). Son zonas, no personas.` : "";
+    } else if (E.superponer) {
+      const a = lider(ult), b = lider(0);
+      entradilla = a && b ? `En las zonas del tramo más alto (${rg[ult]}) gana ${artFam(a.id)} en el ${a.p} %; en las del más bajo (${rg[0]}), ${a.id === b.id ? "también " : ""}${artFam(b.id)}, en el ${b.p} %. Son zonas, no personas.` : "";
+    } else {
+      titular = `${v.n} en ${donde}`;
+      entradilla = `Una de cada cinco zonas está en ${rg[0]} y otra en ${rg[ult]}.`;
+    }
+  } else if (E.capa === "partido" && r && rg) {
+    titular = `${cap(artFam(E.partido))} saca el ${pct(cuota(r, E.partido))} de los votos en ${donde}`;
+    entradilla = `Por zonas, una de cada cinco está en ${rg[0]} y otra en ${rg.at(-1)}.`;
+  } else if (E.capa === "part" && r && rg) {
+    titular = `Participación del ${pct(partic(r))} en ${donde}`;
+    entradilla = `Por zonas, una de cada cinco está en ${rg[0]} y otra en ${rg.at(-1)}.`;
+  } else if (E.capa === "cambio" && r) {
+    const rd = res(z, E.desde), ed = D.elecciones.find((e) => e.id === E.desde)?.corto || "";
+    const dv = rd ? (E.partido === "PART" ? partic(r) - partic(rd) : cuota(r, E.partido) - cuota(rd, E.partido)) : null;
+    if (dv != null && isFinite(dv)) {
+      const quien = E.partido === "PART" ? "La participación" : cap(artFam(E.partido)), n = pts(Math.abs(dv)).replace(/^[+−]/, "");
+      titular = Math.abs(dv) < 0.05 ? `${quien} queda igual en ${donde} desde ${ed}` : `${quien} ${dv > 0 ? "sube" : "baja"} ${n} puntos en ${donde} desde ${ed}`;
+    }
+  }
   const sitio = [titulo, contexto].filter(Boolean).join(", ");
   return { titular, entradilla, sitio, titulo, contexto, antetitulo: `${/^elecciones/i.test(el?.largo || "") ? el.largo : `Elecciones generales, ${el?.largo || el?.corto || ""}`}${el?.provisional ? ", provisional" : ""}`,
     quePinta: L?.titulo || "", leyenda: L, frase: fraseEl?.textContent || "", fraseColor: g ? css(colP(g.id)) : css(T.gris),

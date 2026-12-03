@@ -12,7 +12,7 @@ const FT = (peso, tam) => `${peso} ${tam}px Newsreader, Georgia, serif`;
 
 /** Parte un texto en líneas que caben en «ancho». Devuelve las líneas (como mucho «max», la última con «…»). */
 function lineas(c, texto, ancho, max = 99) {
-  const pal = String(texto || "").split(/\s+/).filter(Boolean), out = []; let l = "";
+  const pal = String(texto || "").replace(/ (%|€|puntos?\b)/g, "\u00a0$1").split(/[ \t\n]+/).filter(Boolean), out = []; let l = "";   // «71 %» nunca partido
   for (const p of pal) { const t = l ? `${l} ${p}` : p; if (c.measureText(t).width <= ancho || !l) l = t; else { out.push(l); l = p; } }
   if (l) out.push(l);
   if (out.length > max) { const r = out.slice(0, max); let u = r[max - 1]; while (u && c.measureText(`${u}…`).width > ancho) u = u.slice(0, -1); r[max - 1] = `${u.trimEnd()}…`; return r; }
@@ -26,7 +26,7 @@ const redondo = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect ? c.roundRect
 
 /** Barra de escala gráfica sobre el mapa (metros redondos, entre 60 y 160 px). */
 function escalaGrafica(c, s, x, y, col) {
-  const m = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000].find((v) => v * s >= 60) || 500000;
+  const m = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000].find((v) => v * s >= 50) || 500000;
   const w = m * s, et = m >= 1000 ? `${m / 1000} km` : `${m} m`;
   c.strokeStyle = col.tinta; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x, y); c.lineTo(x + w, y); c.lineTo(x + w, y - 4); c.stroke();
   c.font = F(500, 12, true); c.fillStyle = col.tinta; c.textAlign = "left"; c.fillText(et, x, y - 9);
@@ -68,6 +68,21 @@ function leyenda(c, L, x, y, w, col) {
       lineas(c, t.et, cw).slice(0, 2).forEach((l, j) => c.fillText(l, xx, yy + 31 + j * 15));
     });
     yy += 58;
+    if (L.simbolos?.length) {
+      // la clave de los símbolos: cada forma, con el color de su fuerza (como en el mapa)
+      let xx = x; c.font = F(500, 13); c.fillStyle = col.tinta2; c.textAlign = "left"; c.fillText("Primera fuerza", x, yy + 13); xx += c.measureText("Primera fuerza").width + 14;
+      for (const p of L.simbolos) {
+        c.font = F(560, 14); const tw = c.measureText(p.nombre).width; if (xx + tw + 30 > x + w) { xx = x; yy += 22; }
+        const sx = xx + 6, sy = yy + 9, r = 5.5; c.beginPath();
+        if (p.forma === "cuadrado") c.rect(sx - r, sy - r, 2 * r, 2 * r);
+        else if (p.forma === "triangulo") { c.moveTo(sx, sy - r * 1.25); c.lineTo(sx - r, sy + r * 0.8); c.lineTo(sx + r, sy + r * 0.8); c.closePath(); }
+        else if (p.forma === "rombo") { c.moveTo(sx, sy - r * 1.25); c.lineTo(sx - r, sy); c.lineTo(sx, sy + r * 1.25); c.lineTo(sx + r, sy); c.closePath(); }
+        else c.arc(sx, sy, r, 0, 6.2832);
+        c.fillStyle = p.color; c.fill(); c.strokeStyle = "#15191e"; c.lineWidth = 1.2; c.stroke();
+        c.fillStyle = col.tinta; c.fillText(p.nombre, xx + 18, yy + 14); xx += tw + 34;
+      }
+      yy += 28;
+    }
     if (L.ganan?.length) {
       let xx = x;
       for (const p of L.ganan) {
