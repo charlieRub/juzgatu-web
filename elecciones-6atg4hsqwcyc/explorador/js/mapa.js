@@ -7,15 +7,16 @@
 
 import { clamp, ease, easeIO, MOV_REDUCIDO, css, mezcla } from "./util.js";
 import { proyeccion, mundoALonLat } from "./topo.js";
+import { crearCalles, rotularCalles } from "./calles.js";
 
 // Callejero oficial del IGN («Callejero simplificado» de IGN Base: manzanas y calles, sin rótulos; WMTS en Mercator web,
 // CC BY 4.0) multiplicado sobre los colores: las manzanas oscurecen un poco cada sección y las calles quedan claras. Cónica y Mercator son conformes: a escala de ciudad, cada tesela encaja
 // con un giro y una escala (una transformación afín por sus tres esquinas).
 // calle: IGN Base simplificado (manzanas). agua: IGN Base completo, solo para saber dónde hay mar, ría o embalse (no se dibuja tal cual)
-// nombre: IGN Base sin fondo, de la que solo se toman las letras (los nombres de las calles), de muy cerca
-const CAPA_IGN = { calle: "IGNBaseSimplificado", agua: "IGNBaseTodo", nombre: "IGNBaseTodo-nofondo" };
+// Los nombres de las calles no salen de estas imágenes: van en calles.js, del mapa base vectorial del IGN
+const CAPA_IGN = { calle: "IGNBaseSimplificado", agua: "IGNBaseTodo" };
 // cobertura de las capas recortadas (GetCapabilities, nivel 17): fuera, el IGN responde 400
-const COBERTURA = { calle: [58905, 67335, 47689, 55060], nombre: [58905, 67335, 47689, 55060] };
+const COBERTURA = { calle: [58905, 67335, 47689, 55060] };
 const cubre = (capa, z, x, y) => { const c = COBERTURA[capa]; if (!c) return true; const f = 2 ** (17 - z); return x >= Math.floor(c[0] / f) && x <= Math.floor(c[1] / f) && y >= Math.floor(c[2] / f) && y <= Math.floor(c[3] / f); };
 const TESELA = (capa, z, x, y) => `https://www.ign.es/wmts/ign-base?layer=${CAPA_IGN[capa]}&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/png&TileMatrix=${z}&TileCol=${x}&TileRow=${y}`;
 const teselas = new Map();
@@ -43,7 +44,11 @@ export function crearMapa(lienzo, canvas, eventos) {
   let T = null;                                  // tokens de color del tema
   let rejilla = null;
   let limites = { min: 1e-5, max: 1 };
-  let callejero = true, nombresCalle = true, callejeroVisible = false, callejeroCaido = false;
+  let callesCaidas = false;
+  let callejero = true, nombresCalle = true, callejeroVisible = false, callejeroCaido = false, callesVisibles = false;
+  // nombres de calles: aparecen desde este zoom (la escala de 200 m) y los números de portal, muy de cerca
+  const Z_CALLES = 15.2, Z_PORTALES = 17.8;
+  const calles = crearCalles(() => pedirRepintado(60));
   const caidaCapa = {};
   function tesela(capa, z, x, y) {
     const k = `${capa}/${z}/${x}/${y}`; let im = teselas.get(k);
@@ -56,7 +61,7 @@ export function crearMapa(lienzo, canvas, eventos) {
     }
     im.visto = performance.now();
     if (!im.listo) return null;
-    const kp = (T.oscuro ? 1 : 0) + (capa === "agua" ? 2 : capa === "nombre" ? 4 : 0);
+    const kp = (T.oscuro ? 1 : 0) + (capa === "agua" ? 2 : 0);
     if (!im.proc?.[kp]) { encolar(im); return null; }
     return im.proc[kp];
   }
@@ -64,7 +69,7 @@ export function crearMapa(lienzo, canvas, eventos) {
   // movimiento, y el mapa se repinta una vez por tanda (no una vez por tesela).
   const cola = []; let tCola = 0, tRep = 0;
   function encolar(im) {
-    const kp = (T?.oscuro ? 1 : 0) + (im.capa === "agua" ? 2 : im.capa === "nombre" ? 4 : 0);
+    const kp = (T?.oscuro ? 1 : 0) + (im.capa === "agua" ? 2 : 0);
     if (im.proc?.[kp] || im.enCola) return;
     im.enCola = true; cola.push(im);
     if (!tCola) tCola = setTimeout(procesarCola, 0);
@@ -87,11 +92,10 @@ export function crearMapa(lienzo, canvas, eventos) {
    *  calle: manzanas en gris, sin los rótulos que la capa trae en algunos niveles (así no se mezclan con los nuestros);
    *  agua: una máscara del color del agua del mapa donde el IGN pinta mar, ría o embalse; el resto, transparente. */
   function procesada(im, capa) {
-    const k = (T.oscuro ? 1 : 0) + (capa === "agua" ? 2 : capa === "nombre" ? 4 : 0); im.proc ||= [];
+    const k = (T.oscuro ? 1 : 0) + (capa === "agua" ? 2 : 0); im.proc ||= [];
     if (!im.proc[k]) {
-      const f = capa === "nombre" ? 2 : 1;   // los nombres, al doble: letras más limpias al ampliarlas
-      const cv = document.createElement("canvas"), w = (cv.width = (im.naturalWidth || 256) * f), h = (cv.height = (im.naturalHeight || 256) * f);
-      const x = cv.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(im, 0, 0, w, h);
+      const cv = document.createElement("canvas"), w = (cv.width = im.naturalWidth || 256), h = (cv.height = im.naturalHeight || 256);
+      const x = cv.getContext("2d", { willReadFrequently: true }); x.drawImage(im, 0, 0);
       try {
         const d = x.getImageData(0, 0, w, h), p = d.data;
         if (capa === "agua") {
@@ -110,35 +114,6 @@ export function crearMapa(lienzo, canvas, eventos) {
             const i = yy * w + xx, q = 4 * i, agua = es[i] ? cnt > tot * 0.42 : cnt > tot * 0.5 && !(ti[i] && tierraEn(xx, yy) >= 9);
             p[q] = ar; p[q + 1] = ag; p[q + 2] = ab; p[q + 3] = agua ? 255 : 0;
           }
-        } else if (capa === "nombre") {
-          // solo las letras (oscuras y grises, sin color), con un halo grueso del papel: lo demás de la capa, fuera.
-          // La tesela se trabaja al doble de tamaño (suavizada al ampliar) y el umbral afila el borde de cada letra:
-          // así, ampliada en pantalla, se lee nítida en vez de borrosa.
-          // Las calles vienen en negro; los monumentos y lugares, en gris medio (salían a trozos): solo cuenta lo negro
-          // y el borde suavizado que lo rodea.
-          // el núcleo de cada letra se busca en la tesela original (al ampliarla, los trazos finos se aclaran)
-          const w1 = im.naturalWidth || 256, h1 = im.naturalHeight || 256, c1 = document.createElement("canvas"); c1.width = w1; c1.height = h1;
-          const x1 = c1.getContext("2d", { willReadFrequently: true }); x1.drawImage(im, 0, 0); const p1 = x1.getImageData(0, 0, w1, h1).data;
-          const nucleo = new Uint8Array(w1 * h1);
-          for (let i = 0; i < w1 * h1; i++) { const q = 4 * i, sat = Math.max(p1[q], p1[q + 1], p1[q + 2]) - Math.min(p1[q], p1[q + 1], p1[q + 2]);
-            if (p1[q + 3] > 100 && sat < 40 && 0.299 * p1[q] + 0.587 * p1[q + 1] + 0.114 * p1[q + 2] < 82) nucleo[i] = 1; }
-          const n = w * h, letra = new Float32Array(n), gris = new Float32Array(n), junto = new Uint8Array(n);
-          for (let i = 0; i < n; i++) { const q = 4 * i, sat = Math.max(p[q], p[q + 1], p[q + 2]) - Math.min(p[q], p[q + 1], p[q + 2]);
-            gris[i] = p[q + 3] > 100 && sat < 40 ? 0.299 * p[q] + 0.587 * p[q + 1] + 0.114 * p[q + 2] : 255; }
-          for (let yy = 0; yy < h1; yy++) for (let xx = 0; xx < w1; xx++) if (nucleo[yy * w1 + xx])
-            for (let dy = -2; dy <= 3; dy++) for (let dx = -2; dx <= 3; dx++) { const a = 2 * xx + dx, b = 2 * yy + dy; if (a >= 0 && b >= 0 && a < w && b < h) junto[b * w + a] = 1; }
-          for (let i = 0; i < n; i++) letra[i] = junto[i] ? Math.min(1, Math.max(0, (165 - gris[i]) / 70)) : 0;
-          const [tr, tg, tb] = T.tinta, [pr, pg, pb] = T.papel, R = 2;
-          // distancia a la letra más cercana (cuadrado de 5×5): halo de 2 px a la escala doble
-          const cerca = new Uint8Array(n);
-          for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) if (letra[yy * w + xx] > 0.35)
-            for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const a = xx + dx, b = yy + dy; if (a >= 0 && b >= 0 && a < w && b < h) cerca[b * w + a] = 1; }
-          for (let i = 0; i < n; i++) {
-            const q = 4 * i, l = letra[i], a = l > 0.5 ? 1 : l > 0.2 ? (l - 0.2) / 0.3 : 0;
-            if (a > 0) { p[q] = Math.round(tr * a + pr * (1 - a)); p[q + 1] = Math.round(tg * a + pg * (1 - a)); p[q + 2] = Math.round(tb * a + pb * (1 - a)); p[q + 3] = 255; }
-            else if (cerca[i]) { p[q] = pr; p[q + 1] = pg; p[q + 2] = pb; p[q + 3] = 225; }
-            else p[q + 3] = 0;
-          }
         } else {
           for (let i = 0; i < p.length; i += 4) {
             const g = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
@@ -155,8 +130,7 @@ export function crearMapa(lienzo, canvas, eventos) {
   }
   /** Dibuja el callejero sobre los colores ya pintados (en píxeles de pantalla). Devuelve si se ha dibujado. */
   function pintarCallejero(c) {
-    const hay = pintarTeselas(c, "calle");
-    return pintarTeselas(c, "nombre") || hay;
+    return pintarTeselas(c, "calle");
   }
   /** Agua encima de los colores: las secciones del INE llegan hasta la línea límite municipal, que en la costa entra en el mar,
    *  los puertos y las rías. El mapa se recorta así por la costa de verdad (como hacen los mapas de referencia). */
@@ -169,19 +143,17 @@ export function crearMapa(lienzo, canvas, eventos) {
     return pintarTeselas(a, "agua");
   }
   function pintarTeselas(c, capa) {
-    if ((capa === "calle" && !callejero) || (capa === "nombre" && !nombresCalle) || proyeccion.modo !== "lonlat" || morph > 0.02) return false;
+    if ((capa === "calle" && !callejero) || proyeccion.modo !== "lonlat" || morph > 0.02) return false;
     const centro = mundoALonLat(V.x + W / 2 / V.s, V.y - H / 2 / V.s); if (!centro) return false;
     const mpp = 1 / V.s, z0 = Math.log2(156543.034 * Math.cos(centro[1] * Math.PI / 180) / mpp);
-    if (z0 < (capa === "agua" ? 9 : capa === "nombre" ? 15.85 : 13.2)) return false;
-    // nombres: el nivel por debajo del zoom (16 o 17), para que las letras se vean a su tamaño o mayores, nunca encogidas
-    const z = capa === "agua" ? clamp(Math.ceil(z0 + (dpr > 1 ? 0.6 : 0)), 9, 17) : capa === "nombre" ? clamp(Math.floor(z0 + 0.15), 16, 17) : clamp(Math.ceil(z0 + (dpr > 1 ? 0.8 : 0)), 15, 17);
+    if (z0 < (capa === "agua" ? 9 : 13.2)) return false;
+    const z = capa === "agua" ? clamp(Math.ceil(z0 + (dpr > 1 ? 0.6 : 0)), 9, 17) : clamp(Math.ceil(z0 + (dpr > 1 ? 0.8 : 0)), 15, 17);
     const esq = [[0, 0], [W, 0], [0, H], [W, H]].map(([sx, sy]) => mundoALonLat(V.x + sx / V.s, V.y - sy / V.s));
     const x0 = tX(Math.min(...esq.map((p) => p[0])), z), x1 = tX(Math.max(...esq.map((p) => p[0])), z);
     const y0 = tY(Math.max(...esq.map((p) => p[1])), z), y1 = tY(Math.min(...esq.map((p) => p[1])), z);
     if ((x1 - x0 + 1) * (y1 - y0 + 1) > 220) return false;
     c.save();
     if (capa === "calle") { c.globalCompositeOperation = T.oscuro ? "screen" : "multiply"; c.globalAlpha = T.oscuro ? 0.8 : 0.85; }
-    else if (capa === "nombre") { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high"; }
     else { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high"; }
     const P = (lon, lat) => aPantalla(...proyeccion.lonlat(lon, lat));
     // del centro hacia fuera: las primeras peticiones son las que más se ven
@@ -195,8 +167,7 @@ export function crearMapa(lienzo, canvas, eventos) {
       if (!im) continue;
       const a = P(lonT(x, z), latT(y, z)), b = P(lonT(x + 1, z), latT(y, z)), d = P(lonT(x, z), latT(y + 1, z));
       // medio píxel de solape para que no se vean las juntas
-      const t = im.width / 256 * 255.5;
-      c.setTransform(dpr * (b[0] - a[0]) / t, dpr * (b[1] - a[1]) / t, dpr * (d[0] - a[0]) / t, dpr * (d[1] - a[1]) / t, dpr * a[0], dpr * a[1]);
+      c.setTransform(dpr * (b[0] - a[0]) / 255.5, dpr * (b[1] - a[1]) / 255.5, dpr * (d[0] - a[0]) / 255.5, dpr * (d[1] - a[1]) / 255.5, dpr * a[0], dpr * a[1]);
       c.drawImage(im, 0, 0);
     }
     c.restore();
@@ -487,9 +458,10 @@ export function crearMapa(lienzo, canvas, eventos) {
     }
     // 5. rótulos (en píxeles de pantalla, con halo, sin pisarse; primero los de más prioridad)
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ocupados = [];
     if (!morphT0 && esc.rotulos.length) {
       c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
-      const puestos = [];
+      const puestos = ocupados;
       for (const r of esc.rotulos) {
         if (r.minS && V.s < r.minS) continue;
         if (r.maxS && V.s > r.maxS) continue;
@@ -526,11 +498,34 @@ export function crearMapa(lienzo, canvas, eventos) {
       }
       if ("letterSpacing" in c) c.letterSpacing = "0px";
     }
-    // atribución del callejero, obligatoria con CC BY
-    if (callejeroVisible) {
-      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.font = "500 10px Geist, sans-serif"; c.textAlign = "left"; c.textBaseline = "bottom";
-      const t0 = callejeroCaido ? "Callejero del IGN no disponible ahora" : "Callejero y nombres de calles: IGN Base, CC BY 4.0 ign.es"; c.lineWidth = 3; c.strokeStyle = css(T.papel); c.strokeText(t0, 8, H - 3);
-      c.fillStyle = css(T.tinta2); c.fillText(t0, 8, H - 3);
+    // 5b. nombres de las calles y números de portal, después de los rótulos del mapa y sin pisarlos
+    callesVisibles = false;
+    if (nombresCalle && m === 0 && !morphT0 && proyeccion.modo === "lonlat") {
+      const cen = mundoALonLat(V.x + W / 2 / V.s, V.y - H / 2 / V.s);
+      const z0 = cen ? Math.log2(156543.034 * Math.cos(cen[1] * Math.PI / 180) * V.s) : 0;
+      if (z0 >= Z_CALLES) {
+        const esq = [[0, 0], [W, 0], [0, H], [W, H]].map(([sx, sy]) => mundoALonLat(V.x + sx / V.s, V.y - sy / V.s));
+        if (esq.every(Boolean)) {
+          const datos = calles.vista(z0 < 16.5 ? 16 : 17, Math.min(...esq.map((p) => p[0])), Math.min(...esq.map((p) => p[1])), Math.max(...esq.map((p) => p[0])), Math.max(...esq.map((p) => p[1])), (lon, lat) => proyeccion.lonlat(lon, lat));
+          if (datos) {
+            callesCaidas = datos.caido;
+            const zonaBotones = (x, y, r) => (x + r > W - 64 && y + r > H - 330) || (x + r > W - 190 && y + r > H - 70) || (x - r < 300 && y + r > H - 20);
+            rotularCalles(c, datos, { aPantalla, W, H, dpr, ocupados, fuera: zonaBotones, portalesVisibles: z0 >= Z_PORTALES,
+              tam: z0 < 16.6 ? 11.5 : z0 < 17.6 ? 12.5 : 13.5, tinta: css(mezcla(T.papel, T.tinta, 0.8)), tintaPortal: css(mezcla(T.papel, T.tinta, 0.62)), papel: css(T.papel) });
+            callesVisibles = true;
+          }
+        }
+      }
+    }
+    // atribución del IGN, obligatoria con CC BY: en una etiqueta pequeña sobre el papel, legible sobre cualquier color
+    if (callejeroVisible || callesVisibles) {
+      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.font = "500 10px Geist, sans-serif"; c.textAlign = "left"; c.textBaseline = "middle";
+      if ("letterSpacing" in c) c.letterSpacing = "0px";
+      const caido = callejeroVisible ? callejeroCaido : callesCaidas;
+      const t0 = caido ? "Callejero del IGN no disponible ahora" : "Calles y nombres: © IGN, CC BY 4.0";
+      const tw = c.measureText(t0).width;
+      c.globalAlpha = 0.86; c.fillStyle = css(T.papel); c.beginPath(); c.roundRect ? c.roundRect(4, H - 19, tw + 12, 16, 4) : c.rect(4, H - 19, tw + 12, 16); c.fill();
+      c.globalAlpha = 1; c.fillStyle = css(T.tinta2); c.fillText(t0, 10, H - 10.5);
     }
     eventos.pintado?.(V);
   }
@@ -670,7 +665,7 @@ export function crearMapa(lienzo, canvas, eventos) {
     callejero(on) { if (on === undefined) return callejero; callejero = !!on; invalidar(); },
     nombresCalle(on) { if (on === undefined) return nombresCalle; nombresCalle = !!on; invalidar(); },
     /** Si el zoom ya deja ver los nombres de las calles (y la zona tiene callejero del IGN). */
-    get cercaParaCalles() { const c = mundoALonLat(V.x + W / 2 / V.s, V.y - H / 2 / V.s); return !!c && proyeccion.modo === "lonlat" && Math.log2(156543.034 * Math.cos(c[1] * Math.PI / 180) * V.s) >= 15.85; },
+    get cercaParaCalles() { const c = mundoALonLat(V.x + W / 2 / V.s, V.y - H / 2 / V.s); return !!c && proyeccion.modo === "lonlat" && Math.log2(156543.034 * Math.cos(c[1] * Math.PI / 180) * V.s) >= Z_CALLES; },
     get callejeroVisible() { return callejeroVisible; },
     get coste() { return coste; },
   };

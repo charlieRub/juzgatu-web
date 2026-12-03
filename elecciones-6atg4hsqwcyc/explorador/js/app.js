@@ -1037,7 +1037,13 @@ async function iniciar() {
     const pp = e.detail;
     if (provDe(E.z) === pp || M.V.s > S_MUN) { refrescarEscena({ forzar: true }); if (provDe(E.z) === pp) pintarTodo(); }
   });
-  addEventListener("hashchange", () => { const antes = { ...E }; leerURL(); validar(); if (!zona(E.z)) E.z = antes.z; if (E.z !== antes.z) abrir(E.z); else if (JSON.stringify(antes) !== JSON.stringify(E)) { validar(); refrescarEscena({ animarColor: true }); pintarTodo(); } });
+  // enlace pegado o cambiado a mano: si la zona es de una provincia aún sin cargar, primero se cargan sus datos
+  addEventListener("hashchange", async () => {
+    const antes = { ...E }; leerURL();
+    if (!zona(E.z)) { const pp = provDe(E.z); if (pp) { $("#cargando").hidden = false; pedirProvincia(pp); await D.cargas[pp]?.catch(() => {}); $("#cargando").hidden = true; } }
+    validar(); if (!zona(E.z)) E.z = antes.z;
+    if (E.z !== antes.z) abrir(E.z); else if (JSON.stringify(antes) !== JSON.stringify(E)) { validar(); refrescarEscena({ animarColor: true }); pintarTodo(); }
+  });
   addEventListener("resize", debounce(() => { pintarTodo(); leyenda(); segmentos(); }, 200));
   document.documentElement.dataset.listo = "1";
 }
@@ -1057,7 +1063,7 @@ $("#calles").onclick = () => { const on = !M.callejero(); M.callejero(on); $("#c
 $("#nomcalles").onclick = () => {
   const on = !M.nombresCalle(); M.nombresCalle(on); $("#nomcalles").setAttribute("aria-pressed", String(on));
   try { localStorage.setItem("juzgatu-nomcalles", on ? "1" : "0"); } catch (e) {}
-  if (on && !M.cercaParaCalles) avisar("Los nombres de las calles salen al acercarte, con la escala en 100 m o menos.", 3500);
+  if (on && !M.cercaParaCalles) avisar("Los nombres de las calles salen al acercarte, con la escala en 200 m o menos.", 3500);
 };
 try { if (localStorage.getItem("juzgatu-nomcalles") === "0") { M.nombresCalle(false); $("#nomcalles").setAttribute("aria-pressed", "false"); } } catch (e) {}
 try { if (localStorage.getItem("juzgatu-calles") === "0") { M.callejero(false); $("#calles").setAttribute("aria-pressed", "false"); } } catch (e) {}
