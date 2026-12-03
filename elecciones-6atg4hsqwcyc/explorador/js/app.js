@@ -6,7 +6,7 @@ import { $, $$, html, esc, clamp, css, mezcla, hexRgb, oklab, cuantiles, pct, pc
 import { D, FAMILIAS, NOMBRE_NIVEL, zona, cadena, nivelDe, codDe, provDe, munDe, dentroDe, cargarIndice, cargarProvincia, precargarProvincia, cargarHistorico, cargada, res, cuota, partic, ganador, presentes, buscar, unirBB } from "./datos.js";
 import { crearMapa } from "./mapa.js";
 import { proyeccion, lectorAMundo } from "./topo.js";
-import { pintarPieza } from "./piezas.js";
+import { pintarPieza, piezasPara, PIEZAS } from "./piezas.js";
 import { pintarFicha, pintarCargando, VARIABLES, nombreFam, artFam, colorFam } from "./ficha.js";
 
 // ── estado ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -788,6 +788,9 @@ function pintarTodo() {
   const fichaEl = $(".ficha"), lam = $("#lamina"), yFicha = fichaEl?.scrollTop ?? 0, yLam = lam?.scrollTop ?? 0, yPag = scrollY, piezaAntes = pintarTodo.pieza;
   pintarFicha($("#ficha-dentro"), ctx(), !mismaZona);
   fichaPrevia = clave;
+  // una mirada que no existe a este nivel (p. ej. «La cremallera», solo de sección, al subir al municipio):
+  // se abre la lista de miradas de esta zona en vez de dejar el panel en blanco
+  if (E.pieza && PIEZAS[E.pieza] && zona(E.z) && !piezasPara(zona(E.z)).includes(E.pieza)) { E.pieza = "analisis"; escribirURL(); }
   pintarPieza($("#lamina"), ctx());
   pintarTodo.pieza = E.pieza;
   const volver = () => {

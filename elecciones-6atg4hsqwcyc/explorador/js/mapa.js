@@ -191,6 +191,20 @@ export function crearMapa(lienzo, canvas, eventos) {
     sucio = true;
   }
   new ResizeObserver(() => { medir(); eventos.vista?.(); }).observe(lienzo);
+  /** Lo que tapa el lienzo (botones, «Mi sección», escala, rótulo de la vista), en píxeles del lienzo: ningún nombre
+   *  se pone debajo. Se mide de verdad en cada pantalla (en móvil los botones van arriba; en escritorio, abajo). */
+  let tapasCache = [], tTapas = -1e9;
+  function tapas() {
+    const t = performance.now(); if (t - tTapas < 400) return tapasCache;
+    tTapas = t; const r0 = lienzo.getBoundingClientRect();
+    tapasCache = [...lienzo.querySelectorAll(".zoom, .ubicar, .escala, .rotulo-vista")].map((el) => {
+      if (el.hidden || !el.textContent.trim() && !el.children.length) return null;
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) return null;
+      return [r.left - r0.left - 6, r.top - r0.top - 6, r.right - r0.left + 6, r.bottom - r0.top + 6];
+    }).filter(Boolean);
+    return tapasCache;
+  }
+  const tapado = (x, y, rx, ry) => tapas().some((q) => x + rx > q[0] && x - rx < q[2] && y + ry > q[1] && y - ry < q[3]);
 
   // ── cámara ──
   const aMundo = (sx, sy) => [V.x + sx / V.s, V.y - sy / V.s];
@@ -480,7 +494,7 @@ export function crearMapa(lienzo, canvas, eventos) {
         if (r.fijo) { sx = 16 + w / 2; sy = 22; }   // el nombre de la ciudad, siempre a la vista, arriba a la izquierda
         if (r.bbw && r.bbw * V.s < w * 1.1) continue;   // un distrito se rotula solo si en pantalla es más ancho que su nombre
         // dentro del mapa, no debajo de los botones (abajo a la derecha) y sin pisar otro nombre
-        const cabe = (x, y) => (r.fijo || (y >= 20 && y <= H - 20)) && x - w / 2 >= 9 && x + w / 2 <= W - 9 && (r.fijo || !(x + w / 2 > W - 190 && y > H - 300))
+        const cabe = (x, y) => (r.fijo || (y >= 20 && y <= H - 20)) && x - w / 2 >= 9 && x + w / 2 <= W - 9 && (r.fijo || !tapado(x, y, w / 2, h / 2))
           && !puestos.some((p) => Math.abs(p[0] - x) < (p[2] + w) / 2 + 10 && Math.abs(p[1] - y) < (p[3] + h) / 2 + 3);
         if (!cabe(sx, sy)) {
           // segunda posición (la provincia, en su capital) si en la primera no cabe
@@ -510,7 +524,7 @@ export function crearMapa(lienzo, canvas, eventos) {
           const datos = calles.vista(z0 < 16.5 ? 16 : 17, Math.min(...esq.map((p) => p[0])), Math.min(...esq.map((p) => p[1])), Math.max(...esq.map((p) => p[0])), Math.max(...esq.map((p) => p[1])), (lon, lat) => proyeccion.lonlat(lon, lat));
           if (datos) {
             callesCaidas = datos.caido;
-            const zonaBotones = (x, y, r) => (x + r > W - 64 && y + r > H - 330) || (x + r > W - 190 && y + r > H - 70) || (x - r < 300 && y + r > H - 20);
+            const zonaBotones = (x, y, r) => tapado(x, y, r, r) || (x - r < 240 && y + r > H - 22);
             rotularCalles(c, datos, { aPantalla, W, H, dpr, ocupados, fuera: zonaBotones, portalesVisibles: portales && z0 >= Z_PORTALES,
               tam: z0 < 16.6 ? 11.5 : z0 < 17.6 ? 12.5 : 13.5, tinta: css(mezcla(T.papel, T.tinta, 0.8)), tintaPortal: css(mezcla(T.papel, T.tinta, 0.62)), papel: css(T.papel) });
             callesVisibles = true;
