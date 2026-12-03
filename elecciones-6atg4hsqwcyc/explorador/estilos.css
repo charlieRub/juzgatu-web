@@ -1044,3 +1044,18 @@ tr.sel th, tr.sel td { background: color-mix(in srgb, var(--sepia) 10%, var(--pa
 
 .zoom #portales { font-size: 12.5px; font-weight: 650; letter-spacing: -0.02em; }
 .zoom button[hidden] { display: none; }
+
+/* Imagen para compartir */
+.dlg-imagen { width: min(920px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 1px solid var(--linea); border-radius: 14px; padding: 18px 20px 16px; background: var(--papel); color: var(--tinta); box-shadow: var(--sombra); overflow: auto; }
+.dlg-imagen::backdrop { background: color-mix(in srgb, var(--tinta) 38%, transparent); }
+.dlg-imagen .dlg-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.dlg-imagen h2 { font-size: 18px; margin: 0; }
+.dlg-imagen .dlg-cerrar { border: 0; background: none; font-size: 26px; line-height: 1; color: var(--tinta-2); width: 36px; height: 36px; border-radius: 8px; }
+.dlg-imagen .dlg-cerrar:hover { background: var(--suave); }
+.dlg-imagen .alternar small { color: var(--tinta-2); font-weight: 400; margin-left: 4px; }
+.dlg-imagen .dlg-vista { margin: 12px 0; min-height: 200px; display: grid; place-items: center; background: var(--suave); border-radius: 10px; overflow: hidden; }
+.dlg-imagen .dlg-vista img { display: block; max-width: 100%; max-height: 62dvh; height: auto; }
+.dlg-imagen .dlg-acc { display: flex; gap: 8px; flex-wrap: wrap; }
+.dlg-imagen .dlg-acc .btn[data-acc="descargar"]:not([disabled]) { background: var(--tinta); color: var(--papel); border-color: var(--tinta); }
+.dlg-imagen .nota { margin: 10px 0 0; font-size: 13px; color: var(--tinta-2); }
+@media (max-width: 640px) { .dlg-imagen .alternar small { display: none; } }

@@ -5,6 +5,7 @@
 import { $, $$, html, esc, clamp, css, mezcla, hexRgb, oklab, cuantiles, pct, pctEnt, pts, miles, euros, MOV_REDUCIDO, debounce, cap, nombreMapa } from "./util.js";
 import { D, FAMILIAS, NOMBRE_NIVEL, zona, cadena, nivelDe, codDe, provDe, munDe, dentroDe, cargarIndice, cargarProvincia, precargarProvincia, cargarHistorico, cargada, res, cuota, partic, ganador, presentes, buscar, unirBB } from "./datos.js";
 import { crearMapa } from "./mapa.js";
+import { componer, FORMATOS } from "./imagen.js";
 import { proyeccion, lectorAMundo } from "./topo.js";
 import { pintarPieza, piezasPara, PIEZAS } from "./piezas.js";
 import { pintarFicha, pintarCargando, VARIABLES, nombreFam, artFam, colorFam } from "./ficha.js";
@@ -69,6 +70,29 @@ function huecos(estado = ficha.dataset.hoja || "peek") {
   const tapa = clamp(L.bottom - (innerHeight - visible), 0, L.height - 120);
   // En el teléfono el mapa llega casi al borde: los botones de zoom flotan encima, como en las apps de mapas
   return { arriba: 50, abajo: tapa + 14, izq: 8, der: 14 };
+}
+function bbZona(id) {
+  const z = zona(id); let bb = z?.bb;
+  if (E.vista === "votantes" && escenaAct) {
+    const us = escenaAct.trozos.filter((u) => u.o && (u.id === id || dentroDe(u.id, id)));
+    if (us.length) bb = unirBB(us.map((u) => [u.o[0] - u.r, u.o[1] - u.r, u.o[0] + u.r, u.o[1] + u.r]));
+  }
+  for (let p = z?.padre; !bb && p; p = zona(p)?.padre) bb = zona(p)?.bb;
+  return bb || zona("es").bb;
+}
+/** Encuadre de la imagen: en un municipio o distrito con secciones, su casco (las secciones más pequeñas que reúnen
+ *  el 92 % del censo) si el término entero lo dejaría diminuto, como en Albacete o Lorca. */
+function bbImagen(id) {
+  const bb = bbZona(id), n = nivelDe(id);
+  if (E.vista === "votantes" || (n !== "mu" && n !== "di")) return bb;
+  const secs = (secPorMun[zona(munDe(id))?.cod] || []).map((f) => zona(f.id)).filter((z) => z?.bb && (n === "mu" || dentroDe(z.id, id)));
+  if (secs.length < 8) return bb;
+  const area = (b) => (b[2] - b[0]) * (b[3] - b[1]), censo = (z) => res(z, E.el)?.censo || 0;
+  const tot = secs.reduce((t, z) => t + censo(z), 0); if (!tot) return bb;
+  let acc = 0; const casco = [];
+  for (const z of secs.slice().sort((a, b) => area(a.bb) - area(b.bb))) { casco.push(z.bb); acc += censo(z); if (acc >= tot * 0.92) break; }
+  const bc = unirBB(casco);
+  return area(bc) < area(bb) * 0.25 ? bc : bb;
 }
 function encuadreZona(id, estadoHoja) {
   const z = zona(id); let bb = z?.bb;
@@ -628,7 +652,7 @@ function histograma(U, fmt, nombreUnidad) {
   const a = E.capa === "cambio" ? Math.min(lo, -9) : lo, b = E.capa === "cambio" ? Math.max(hi, 9) : hi;
   const nb = 30, paso = (b - a) / nb || 1, cuenta = new Array(nb).fill(0);
   for (const v of vals) cuenta[clamp(Math.floor((v - a) / paso), 0, nb - 1)]++;
-  const base = 46, mx = Math.max(...cuenta, 1), bw = ancho / nb, xs = (v) => clamp(((v - a) / (b - a)) * ancho, 0, ancho);
+  const base = 46, mx = Math.max(...cuenta, 1), bw = ancho / nb, xs = (v) => clamp(((v - a) / ((b - a) || 1)) * ancho, 0, ancho);   // con un solo valor (a = b), sin dividir por cero
   const rects = cuenta.map((n, j) => { const h = (40 * n) / mx; return `<rect x="${j * bw + 0.5}" y="${base - h}" width="${Math.max(bw - 1, 0.6)}" height="${h}" rx="1" fill="${css(PAL[tramo(a + (j + 0.5) * paso)])}"/>`; }).join("");
   const ocup = [22, ancho - 22];
   const marcas0 = K.filter((k) => k > a && k < b).map((k) => { const x = xs(k), libre = ocup.every((o) => Math.abs(o - x) > 50); if (libre) ocup.push(x); return `<line x1="${x}" x2="${x}" y1="2" y2="${base + 3}" stroke="${css(T.gris)}" stroke-dasharray="2 2"/>${libre ? `<text x="${x}" y="${base + 14}" text-anchor="middle">${fmt(k)}</text>` : ""}`; }).join("");
@@ -808,7 +832,7 @@ function pintarTodo() {
 }
 function ctx() {
   return {
-    E, T, colP, abrir, valorCapa, comparables, contextoCorto, hojaA,
+    E, T, colP, abrir, valorCapa, comparables, contextoCorto, hojaA, imagen: () => abrirImagen(),
     alCambiar: (cambios, { mapa = true } = {}) => { Object.assign(E, cambios); validar(); if (mapa) refrescarEscena({ animarColor: true }); pintarTodo(); },
     resaltar: (ids) => { resaltePendiente = ids; M?.marcas({ resalte: ids ? new Set(ids) : null }); },
     acercar: () => M.ir(encuadreZona(E.z), 700),
@@ -1050,6 +1074,100 @@ async function iniciar() {
   addEventListener("resize", debounce(() => { pintarTodo(); leyenda(); segmentos(); }, 200));
   document.documentElement.dataset.listo = "1";
 }
+// ── imagen para compartir ──────────────────────────────────────────────────────────────────────────────────────────
+/** La leyenda del mapa como datos (los mismos cortes, colores y cuentas que la de la web), para pintarla en la imagen. */
+function leyendaImagen() {
+  const U = (escenaAct?.trozos || []).filter((u) => !u.fuera), els = D.elecciones.find((e) => e.id === E.el);
+  const unidad = (() => { const n = new Set(U.map((u) => u.nivel)); return n.size === 1 ? { pr: "provincias", mu: "municipios", di: "distritos", se: "secciones" }[[...n][0]] || "zonas" : "zonas"; })();
+  const votantes = E.vista === "votantes" ? ` Cada círculo es ${unidad === "secciones" ? "una sección" : unidad === "municipios" ? "un municipio" : unidad === "provincias" ? "una provincia" : "una zona"} y su área, sus votantes.` : "";
+  if (E.capa === "gana") {
+    const cuenta = {};
+    for (const u of U) { const g = primeraFuerza(res(zona(u.id), E.el)); if (g) cuenta[g.id] = (cuenta[g.id] || 0) + 1; }
+    const orden = Object.entries(cuenta).sort((a, b) => b[1] - a[1]), top = orden.slice(0, 4).map(([p]) => p);
+    const donde = E.z === "es" ? "" : ` de ${nombreMapa(zona(nivelDe(E.z) === "se" || nivelDe(E.z) === "di" ? munDe(E.z) : E.z)?.nombre || "")}`;
+    return { tipo: "gana", titulo: `Más votada en cada una de las ${miles(U.length)} ${unidad}${donde}`,
+      filas: orden.map(([p, n]) => ({ nombre: nombreFam(p), color: css(colP(p)), n: miles(n) })),
+      rampa: E.intensidad === "plano" ? null : { titulo: "Su %", pasos: ["< 30", "30 a 40", "40 a 50", "50 o más"].map((et, i) => ({ et, colores: top.map((p) => css(mezcla(T.papel, colP(p), INT_GANA[i]))) })) },
+      nota: `Más intenso cuanto mayor es el porcentaje de la más votada.${votantes}` };
+  }
+  const v = VARIABLES[E.variable], base = ambitoCortes?.base.nombre || "España";
+  const fmt = E.capa === "barrio" ? (v.fmtCorto || v.fmt) : E.capa === "cambio" ? pts : (x) => pctEnt(x);
+  // «13 a 17 mil €» en vez de «13 mil € a < 17 mil €»: la unidad, una vez
+  const rangoDe = (i) => {
+    if (i === 0) return `< ${fmt(K[0])}`; if (i === K.length) return `≥ ${fmt(K[i - 1])}`;
+    const a = fmt(K[i - 1]), b = fmt(K[i]), u = b.match(/(\s(?:mil\s)?\S+)$/)?.[1];
+    return u && a.endsWith(u) && /\d/.test(a.slice(0, -u.length)) ? `${a.slice(0, -u.length)} a ${b}` : `${a} a ${b}`;
+  };
+  const titulo = { partido: `${nombreFam(E.partido)}, % de los votos válidos`, part: "Participación, % del censo", cambio: `${E.partido === "PART" ? "Participación" : nombreFam(E.partido)}, puntos de cambio desde ${D.elecciones.find((e) => e.id === E.desde)?.corto}`, barrio: `${v.n} (${v.anio})` }[E.capa];
+  const notaTramos = E.capa === "cambio" ? "Tramos fijos." : `Tramos de cinco partes iguales de las zonas de ${base}.`;
+  if (E.capa === "barrio" && combina()) {
+    const cnt = {}, tot = Array(K.length + 1).fill(0);
+    for (const u of U) { const zz = zona(u.id), vv = valorCapa(zz), g = primeraFuerza(res(zz, E.el)); if (vv == null || !g) continue; const i = tramo(vv); (cnt[g.id] ||= Array(K.length + 1).fill(0))[i]++; tot[i]++; }
+    const ids = Object.keys(cnt).sort((a, b) => cnt[b].reduce((x, y) => x + y, 0) - cnt[a].reduce((x, y) => x + y, 0)).slice(0, 5);
+    if (E.superponer === "tono") return { tipo: "matriz", titulo: `Quién gana según ${v.n.toLowerCase()} (${v.anio})`, columnas: PAL.map((_, i) => rangoDe(i)),
+      filas: ids.map((id) => ({ nombre: nombreFam(id), color: css(colP(id)), celdas: PAL.map((_, i) => { const c = mezcla(T.papel, colP(id), INT_DATO[i]); return { color: css(c), t: `${tot[i] ? Math.round(100 * cnt[id][i] / tot[i]) : 0} %`, claro: !T.oscuro && oklab(c)[0] < 0.62 }; }) })),
+      nota: `Color: quién gana. Intensidad: el tramo, de menos (pálido) a más (vivo). Cifras: % de las zonas de cada tramo que gana esa fuerza. ${notaTramos}${votantes}` };
+    const f = focoDe();
+    return { tipo: "tramos", titulo: `${v.n} (${v.anio}): solo ${rangoDe(f)}, con el color de quien gana`, foco: f, tramos: PAL.map((c, i) => ({ color: css(c), et: rangoDe(i) })),
+      ganan: ids.filter((id) => cnt[id][f]).sort((a, b) => cnt[b][f] - cnt[a][f]).map((id) => ({ nombre: nombreFam(id), color: css(colP(id)), n: miles(cnt[id][f]) })),
+      nota: `Zonas de ese tramo que gana cada fuerza. ${notaTramos}${votantes}` };
+  }
+  return { tipo: "tramos", titulo, tramos: PAL.map((c, i) => ({ color: css(c), et: rangoDe(i) })),
+    nota: `${notaTramos}${E.capa === "barrio" && E.superponer === "1" ? " Los símbolos marcan la primera fuerza." : ""}${votantes}` };
+}
+/** Todo lo que lleva la imagen: título, contexto, frase del ganador, cifras, barras, leyenda y fuentes. */
+function datosImagen() {
+  const z = zona(E.z), r = res(z, E.el), el = D.elecciones.find((e) => e.id === E.el), v = VARIABLES[E.variable];
+  const mun = z.nivel === "se" || z.nivel === "di" ? zona(munDe(z.id)) : null;
+  const titulo = z.nivel === "se" ? `Sección ${z.cod.slice(7)} del distrito ${z.cod.slice(5, 7)}` : z.nivel === "pr" ? `Provincia de ${nombreMapa(z.nombre)}` : nombreMapa(z.nombre);
+  const contexto = z.nivel === "se" ? [mun?.nombre, z.barrioOf ? `barrio ${z.barrioOf}` : ""].filter(Boolean).join(", ")
+    : z.nivel === "di" ? mun?.nombre : z.nivel === "mu" ? `Provincia de ${zona(z.padre)?.nombre || ""}` : z.nivel === "pr" ? zona(z.padre)?.nombre : z.nivel === "ca" ? "España" : "";
+  const L = leyendaImagen();
+  const g = ganador(r), fraseEl = $("#ficha-dentro .gana span");
+  const partidos = r ? Object.entries(r.v).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => ({ nombre: nombreFam(id), color: css(colP(id)), pct: cuota(r, id), pctT: pct(cuota(r, id)) })) : [];
+  const fuente = [`Resultados: Ministerio del Interior${el?.provisional ? " (escrutinio provisional, sin voto exterior)" : ""}`,
+    E.capa === "barrio" ? `${v.n}: ${v.fuente}, INE (${v.anio})` : "", "Límites: INE e IGN", "Elaboración: JuzgaTú"].filter(Boolean).join(". ") + ".";
+  return { titulo, contexto, antetitulo: `${/^elecciones/i.test(el?.largo || "") ? el.largo : `Elecciones generales, ${el?.largo || el?.corto || ""}`}${el?.provisional ? ", provisional" : ""}`,
+    quePinta: L?.titulo || "", leyenda: L, frase: fraseEl?.textContent || "", fraseColor: g ? css(colP(g.id)) : css(T.gris),
+    cifras: r ? [[miles(r.censo), "en el censo electoral"], [miles(r.vot), "votantes"], [pct(partic(r)), "participación"]] : [],
+    partidos, barrasTitulo: "% de los votos válidos", fuente };
+}
+let imagenDlg = null;
+async function abrirImagen() {
+  if (!imagenDlg) {
+    imagenDlg = html(`<dialog class="dlg-imagen" aria-labelledby="dlg-imagen-t"><div class="dlg-cab"><h2 id="dlg-imagen-t">Imagen para compartir</h2><button type="button" class="dlg-cerrar" aria-label="Cerrar">×</button></div>
+      <div class="alternar" role="group" aria-label="Formato">${Object.entries(FORMATOS).map(([k, f]) => `<button type="button" data-formato="${k}" aria-pressed="${k === "horizontal"}">${f.nombre} <small>${f.uso}</small></button>`).join("")}</div>
+      <div class="dlg-vista"><p class="que">Preparando la imagen…</p></div>
+      <div class="dlg-acc"><button type="button" class="btn" data-acc="descargar" disabled>Descargar PNG</button><button type="button" class="btn" data-acc="compartir" hidden disabled>Compartir</button></div>
+      <p class="nota">El mapa de la zona abierta, con lo que ahora pinta el mapa, su leyenda y las fuentes.</p></dialog>`);
+    document.body.append(imagenDlg);
+    imagenDlg.querySelector(".dlg-cerrar").onclick = () => imagenDlg.close();
+    imagenDlg.addEventListener("click", (e) => { if (e.target === imagenDlg) imagenDlg.close(); });
+    imagenDlg.querySelectorAll("[data-formato]").forEach((b) => (b.onclick = () => { imagenDlg.querySelectorAll("[data-formato]").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); generar(b.dataset.formato); }));
+  }
+  let actual = null, turno = 0;
+  const vista = imagenDlg.querySelector(".dlg-vista"), bDesc = imagenDlg.querySelector('[data-acc="descargar"]'), bComp = imagenDlg.querySelector('[data-acc="compartir"]');
+  const nombre = () => `juzgatu-${normalSlug(zona(E.z)?.nombre || E.z)}-${E.capa}-${E.el}.png`;
+  async function generar(formato) {
+    const mio = ++turno; bDesc.disabled = bComp.disabled = true; vista.innerHTML = `<p class="que">Preparando la imagen…</p>`;
+    try {
+      const d = datosImagen(), col = { papel: css(T.papel), tinta: css(T.tinta), tinta2: css(T.tinta2), linea: css(T.linea), suave: css(T.suave), acento: css(T.sepiaTexto || T.sepia || T.tinta2) };
+      const cv = await componer(formato, d, col, (w, h) => M.exportar({ w, h, bb: bbImagen(E.z), margen: nivelDe(E.z) === "se" ? 0.6 : 0.05 }));
+      const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+      if (mio !== turno) return;
+      actual = blob; const url = URL.createObjectURL(blob);
+      vista.innerHTML = ""; const img = new Image(); img.alt = `${d.titulo}: ${d.quePinta}`; img.src = url; vista.append(img);
+      bDesc.disabled = false;
+      const f = new File([blob], nombre(), { type: "image/png" });
+      bComp.hidden = !(navigator.canShare && navigator.canShare({ files: [f] })); bComp.disabled = false;
+      bDesc.onclick = () => { const a = document.createElement("a"); a.href = url; a.download = nombre(); a.click(); };
+      bComp.onclick = () => navigator.share({ files: [f], title: d.titulo, text: `${d.titulo}: ${d.quePinta}. juzgatu.com` }).catch(() => {});
+    } catch (e) { console.error(e); if (mio === turno) vista.innerHTML = `<p class="que">No se pudo preparar la imagen.</p>`; }
+  }
+  imagenDlg.showModal();
+  generar(imagenDlg.querySelector('[data-formato][aria-pressed="true"]')?.dataset.formato || "horizontal");
+}
+const normalSlug = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 function escala() {
   if (!M) return;
   const metros = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000].find((m) => m * M.V.s >= 60) || 200000;

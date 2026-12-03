@@ -161,6 +161,7 @@ function cabecera(z) {
       ${z.padre ? `<button type="button" class="btn" data-acc="subir"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>${esc(zona(z.padre).nivel === "pr" ? `Provincia de ${zona(z.padre).nombre}` : zona(z.padre).nombre || "Subir")}</button>` : ""}
       <button type="button" class="btn" data-acc="comparar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2v12M11 2v12M2 5h6M8 11h6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Comparar</button>
       <button type="button" class="btn" data-acc="enlace"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Copiar enlace</button>
+      <button type="button" class="btn" data-acc="imagen"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 11l3.5-3.5 3 3 2-2 2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="10.5" cy="6" r="1.2" fill="currentColor"/></svg>Imagen</button>
     </div></header>`;
 }
 
@@ -887,6 +888,7 @@ function enganchar(box, z) {
     if (a === "comparar" || a === "cambiar-cmp") C.comparar("");
     if (a === "sin-comparar") C.comparar(null);
     if (a === "intercambiar") { const x = E.cmp; C.comparar(null); C.abrir(x).then(() => C.comparar(z.id)); }
+    if (a === "imagen") { C.imagen?.(); return; }
     if (a === "enlace") { navigator.clipboard?.writeText(location.href).then(() => C.avisar("Enlace copiado: abre este sitio con esta vista"), () => C.avisar(location.href)); }
   }));
   box.querySelectorAll("[data-cmp]").forEach((b) => (b.onclick = () => C.comparar(b.dataset.cmp)));

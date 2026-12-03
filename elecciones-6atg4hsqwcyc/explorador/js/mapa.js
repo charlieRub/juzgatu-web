@@ -24,7 +24,8 @@ const lonT = (x, z) => x / 2 ** z * 360 - 180, latT = (y, z) => Math.atan(Math.s
 const tX = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z), tY = (lat, z) => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z);
 
 export function crearMapa(lienzo, canvas, eventos) {
-  const ctx = canvas.getContext("2d", { alpha: false });
+  const ctxPantalla = canvas.getContext("2d", { alpha: false });
+  let ctx = ctxPantalla, exportando = false;
   const hit = document.createElement("canvas").getContext("2d");
   const snap = document.createElement("canvas"), sctx = snap.getContext("2d", { alpha: false });
   let W = 0, H = 0, dpr = 1;
@@ -204,7 +205,7 @@ export function crearMapa(lienzo, canvas, eventos) {
     }).filter(Boolean);
     return tapasCache;
   }
-  const tapado = (x, y, rx, ry) => tapas().some((q) => x + rx > q[0] && x - rx < q[2] && y + ry > q[1] && y - ry < q[3]);
+  const tapado = (x, y, rx, ry) => !exportando && tapas().some((q) => x + rx > q[0] && x - rx < q[2] && y + ry > q[1] && y - ry < q[3]);
 
   // ── cámara ──
   const aMundo = (sx, sy) => [V.x + sx / V.s, V.y - sy / V.s];
@@ -491,6 +492,7 @@ export function crearMapa(lienzo, canvas, eventos) {
         c.font = `${ST[0]} ${tam}px Geist, sans-serif`;
         if ("letterSpacing" in c) c.letterSpacing = `${ST[1]}em`;
         const w = c.measureText(txt).width, h = tam + 4;
+        if (r.fijo && exportando) continue;   // en la imagen, el nombre ya va en el título
         if (r.fijo) { sx = 16 + w / 2; sy = 22; }   // el nombre de la ciudad, siempre a la vista, arriba a la izquierda
         if (r.bbw && r.bbw * V.s < w * 1.1) continue;   // un distrito se rotula solo si en pantalla es más ancho que su nombre
         // dentro del mapa, no debajo de los botones (abajo a la derecha) y sin pisar otro nombre
@@ -686,5 +688,23 @@ export function crearMapa(lienzo, canvas, eventos) {
     get cercaParaCalles() { const c = mundoALonLat(V.x + W / 2 / V.s, V.y - H / 2 / V.s); return !!c && proyeccion.modo === "lonlat" && Math.log2(156543.034 * Math.cos(c[1] * Math.PI / 180) * V.s) >= Z_CALLES; },
     get callejeroVisible() { return callejeroVisible; },
     get coste() { return coste; },
+    /** Pinta la escena actual fuera de la pantalla, encuadrada en bb, para la imagen que se descarga: w×h píxeles de
+     *  maqueta a «escala» (2 = nítida en pantallas densas). Cada pasada es síncrona y deja el mapa de la pantalla como
+     *  estaba; se repite al llegar las teselas del callejero y las calles. Devuelve el lienzo y la escala (px por metro). */
+    async exportar({ w, h, escala = 2, bb, margen = 0.05 }) {
+      const cv = document.createElement("canvas"); cv.width = Math.round(w * escala); cv.height = Math.round(h * escala);
+      const cx = cv.getContext("2d", { alpha: false });
+      const W0 = W, H0 = H; W = w; H = h; const vista = bb ? encuadre(bb, margen) : { s: V.s * Math.min(w / W0, h / H0), x: V.x, y: V.y }; W = W0; H = H0;
+      const pasada = () => {
+        const antes = { ctx, W, H, dpr, V: { ...V }, hov, punto, callejeroVisible, callesVisibles };
+        ctx = cx; W = w; H = h; dpr = escala; Object.assign(V, vista); hov = null; exportando = true;
+        try { pintar(); } finally {
+          ({ ctx, W, H, dpr, hov, punto, callejeroVisible, callesVisibles } = antes); Object.assign(V, antes.V); exportando = false; sucio = true;
+        }
+      };
+      const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+      pasada(); await espera(900); pasada(); await espera(1400); pasada();
+      return { lienzo: cv, s: vista.s };
+    },
   };
 }
