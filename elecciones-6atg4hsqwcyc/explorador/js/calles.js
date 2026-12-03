@@ -214,9 +214,9 @@ export function rotularCalles(c, datos, o) {
           prev = ang; glifos.push([chars[i], x, y, ang]); d += dir * anchosC[i];
         }
         if (!ok) continue;
-        const r = tam * 0.62;
-        if (glifos.some((g, i) => i % 2 === 0 && choca(g[1], g[2], r))) continue;
-        for (let i = 0; i < glifos.length; i += 2) cajas.push([glifos[i][1], glifos[i][2], r]);
+        const r = tam * 0.66;
+        if (glifos.some((g) => choca(g[1], g[2], r))) continue;
+        for (const g of glifos) cajas.push([g[1], g[2], r]);
         colocadas.push(glifos); puestos++;
         let l = ultimo.get(k.t); if (!l) ultimo.set(k.t, (l = [])); l.push([cx, cy]);
       }
