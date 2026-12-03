@@ -165,14 +165,24 @@ function cabecera(z) {
     </div></header>`;
 }
 
+/** Elección con más votantes que censo en los ficheros de Interior: la participación y su cambio no son fiables. */
+const conflicto = (z, el) => (z?.calidad || []).includes(`votantes>censo:${el}`) || (() => { const r = res(z, el); return !!(r && r.censo && r.vot > r.censo); })();
 /** Lo primero que se busca al abrir un sitio: quién ganó, con cuánto y cómo cambió desde la elección anterior. */
 function lineaGana(z) {
   const { E } = C, r = res(z, E.el), g = ganador(r);
   if (!r || !g) return "";
   const el = elDe(E.el), i = D.elecciones.findIndex((e) => e.id === E.el);
   const ant = D.elecciones.slice(0, i).reverse().find((e) => res(z, e.id)), ra = ant ? res(z, ant.id) : null, ga = ganador(ra);
-  const empate = g.margen < 0.05 && g.segundo;
-  let t = empate ? `Empate entre ${artFam(g.id)} y ${artFam(g.segundo)}, con el ${pct(cuota(r, g.id))} de los votos válidos cada uno`
+  // Una candidatura de «Otras» (Adelante Andalucía, SALF…) puede ser la más votada: se busca en su desglose oficial.
+  const vg = r.v[g.id] || 0, otra = (r.cands?.OTROS || []).slice().sort((p, q) => q.votos - p.votos)[0];
+  if (otra && otra.votos > vg)
+    return `<p class="gana" style="--c:${colorFam("OTROS")}"><i aria-hidden="true"></i><span>${esc(`Ganó ${otra.siglas}, con el ${pct(100 * otra.votos / r.val)} de los votos válidos. ${cap(artFam(g.id))} quedó segundo, con el ${pct(cuota(r, g.id))}`)}.</span></p>`;
+  if (!r.cands?.OTROS && (r.v.OTROS || 0) >= vg)
+    return `<p class="gana" style="--c:${colorFam("OTROS")}"><i aria-hidden="true"></i><span>${esc(`No se puede saber qué candidatura ganó: otras candidaturas, sin desglose aquí, suman el ${pct(cuota(r, "OTROS"))}. Entre las identificadas, ${artFam(g.id)} saca el ${pct(cuota(r, g.id))}`)}.</span></p>`;
+  // empate solo con los mismos votos, no con la misma cuota redondeada
+  const empate = g.segundo && vg === (r.v[g.segundo] || 0), dif = g.segundo ? vg - (r.v[g.segundo] || 0) : null;
+  let t = empate ? `Empate entre ${artFam(g.id)} y ${artFam(g.segundo)}, con ${miles(vg)} votos cada uno`
+    : dif != null && dif < 0.0005 * r.val ? `Ganó ${artFam(g.id)} por ${miles(dif)} ${dif === 1 ? "voto" : "votos"} sobre ${artFam(g.segundo)}, con el ${pct(cuota(r, g.id))} de los votos válidos`
     : `Ganó ${artFam(g.id)}, con el ${pct(cuota(r, g.id))} de los votos válidos`;
   if (ra && !empate) {
     // si no se presentó en la anterior, no hay cambio que dar (su 0 % no es un punto de partida)
@@ -246,7 +256,7 @@ function cifras(z) {
   return `<div class="cifras">
     <div class="cifra"><b>${miles(r.censo)}</b><span>en el censo electoral</span></div>
     <div class="cifra"><b>${miles(r.vot)}</b><span>votantes</span>${a ? `<em>${a.vot <= r.vot ? "+" : "−"}${miles(Math.abs(r.vot - a.vot))} desde ${esc(elDe(E.desde).corto)}</em>` : ""}</div>
-    <div class="cifra"><b>${pct(partic(r))}</b><span>participación</span>${dP != null ? `<em>${pts(dP)} puntos</em>` : ""}</div>
+    ${conflicto(z, E.el) ? `<div class="cifra"><b>Dato en conflicto</b><span>participación: hay más votantes (${miles(r.vot)}) que censo (${miles(r.censo)}) en los ficheros de Interior</span></div>` : `<div class="cifra"><b>${pct(partic(r))}</b><span>participación</span>${dP != null && !conflicto(z, E.desde) ? `<em>${pts(dP)} puntos</em>` : ""}</div>`}
   </div>${r.vot < 300 && z.nivel === "se" ? `<p class="aviso">Pocos votantes (${miles(r.vot)}): unos pocos votos mueven mucho el porcentaje. Queda fuera de los extremos de los rankings.</p>` : ""}`;
 }
 
